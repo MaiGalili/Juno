@@ -1,13 +1,19 @@
 // repositories/taskRepo.js
 const db = require("../db");
 
-// Returns assigned tasks for a user that START within [startDate, endDate].
+// task_all_day uses the existing numeric column: 0 timed, 1 all-day/free, 2 all-day/busy.
+function allDayMode(allDay, blocksTime) {
+  if (!allDay) return 0;
+  return blocksTime ? 2 : 1;
+}
+
+// Fetch any assigned task overlapping the search window.
 // Sorted by start date/time. Includes location fields for travel calculations.
 async function getAssignedBetween(email, startDate, endDate) {
   const [rows] = await db.promise().query(
     `
     SELECT
-      t.task_id,
+      t.task_id, t.task_all_day,
       a.task_start_date, a.task_end_date,
       a.task_start_time, a.task_end_time,
       -- for travel:
@@ -19,7 +25,7 @@ async function getAssignedBetween(email, startDate, endDate) {
     JOIN task t     ON t.task_id = a.task_id
     LEFT JOIN location loc ON loc.location_id = t.location_id
     WHERE t.email = ?
-      AND a.task_start_date >= ?
+      AND a.task_end_date >= ?
       AND a.task_start_date <= ?
     ORDER BY a.task_start_date, a.task_start_time
     `,
@@ -57,7 +63,7 @@ async function createAssignedTaskTx(conn, payload) {
       (task_title, task_duration, task_note, task_buffertime, location_id,
        custom_location_address, custom_location_latitude, custom_location_longitude,
        task_all_day, task_repeat, repeat_until, email, series_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'none', NULL, ?, NULL)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'none', NULL, ?, NULL)`,
     [
       payload.title,
       payload.duration,
@@ -67,6 +73,7 @@ async function createAssignedTaskTx(conn, payload) {
       payload.custom_location_address,
       payload.custom_location_latitude,
       payload.custom_location_longitude,
+      payload.allDayMode || 0,
       payload.user_email,
     ]
   );
@@ -209,6 +216,7 @@ async function demoteAssignedToWaiting(assignedId, payload) {
 }
 
 module.exports = {
+  allDayMode,
   getAssignedBetween,
   getWaitingById,
   promoteWaitingToAssigned,

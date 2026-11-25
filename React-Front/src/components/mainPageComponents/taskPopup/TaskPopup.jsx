@@ -32,6 +32,7 @@ export default function TaskPopup({
 
   // Form state (covers both assigned & waiting fields)
   const [title, setTitle] = useState("");
+  const [blocksTime, setBlocksTime] = useState(false);
   const [allDay, setAllDay] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -114,12 +115,13 @@ export default function TaskPopup({
   useEffect(() => {
     if (!isEdit) {
       // Fresh form for create
+      setBlocksTime(false);
       setTitle("");
-      setAllDay(false);
-      setStartDate("");
-      setEndDate("");
-      setStartTime("");
-      setEndTime("");
+      setAllDay(Boolean(task?.task_all_day));
+      setStartDate(task?.task_start_date || "");
+      setEndDate(task?.task_end_date || "");
+      setStartTime(task?.task_start_time || "");
+      setEndTime(task?.task_end_time || "");
       setDuration("");
       setNote("");
       setSelectedCategories([]);
@@ -134,6 +136,7 @@ export default function TaskPopup({
       setRepeatUntil("");
     } else {
       // Fill from existing task
+      setBlocksTime(Boolean(task?.blocks_time));
       setTitle(task?.task_title || "");
       setNote(task?.task_note || "");
       setDuration(task?.task_duration || "");
@@ -206,18 +209,19 @@ export default function TaskPopup({
 
   // Auto calculate fields
   useEffect(() => {
-    //all-day: fills start/end time from user settings
-    if (allDay) {
-      setStartTime((userSettings.start_day_time || "").slice(0, 5));
-      setEndTime((userSettings.end_day_time || "").slice(0, 5));
-    }
-    // if start date set w/o end date :mirror end date
     if (startDate && !endDate) setEndDate(startDate);
-
+    if (allDay) {
+      setStartTime("00:00");
+      setEndTime("00:00");
+      setDuration("");
+      return;
+    }
     // if only one of (start time, end time, duration) is missing: compute it
     if (startTime && endTime) {
-      const mins = toTime(endTime) - toTime(startTime);
-      if (mins >= 0) setDuration(fromMinutes(mins));
+      const mins = startDate && endDate
+        ? (new Date(endDate + "T" + endTime) - new Date(startDate + "T" + startTime)) / 60000
+        : toTime(endTime) - toTime(startTime);
+      setDuration(mins >= 0 ? fromMinutes(mins) : "");
     }
     if (startTime && duration && !endTime) {
       const endMins = toTime(startTime) + toTime(duration);
@@ -289,7 +293,7 @@ export default function TaskPopup({
     return "";
   }
 
-  const toHHMMSS = (t) => (t ? (t.length === 5 ? `${t}:00` : t) : null);
+  const toHHMMSS = (t) => (t ? (t.split(":").length === 2 ? `${t}:00` : t) : null);
   const toIntArray = (arr) =>
     Array.isArray(arr) ? arr.map((x) => Number(x)) : [];
 
@@ -322,10 +326,14 @@ export default function TaskPopup({
     );
   }, [task]);
 
+  const dayCount = (Date.parse(toInputDateString(endDate)) - Date.parse(toInputDateString(startDate))) / 86400000 + 1;
+
   // Validation
   const validate = () => {
     if (!startDate && !dueDate) return "Please select a date or due date.";
-    if (!duration && !(startTime && endTime))
+    if (startDate && endDate && (endDate < startDate || (!allDay && startTime && endTime && !duration)))
+      return "The end must be on or after the start.";
+    if (!allDay && !duration && !(startTime && endTime))
       return "Please provide duration or start and end time.";
     if (note.length > 160) return "Note cannot exceed 160 characters.";
     return "";
@@ -345,6 +353,7 @@ export default function TaskPopup({
   // CLEAR FORM
   const clearFields = () => {
     setTitle("");
+    setBlocksTime(false);
     setAllDay(false);
     setStartDate("");
     setEndDate("");
@@ -379,6 +388,11 @@ export default function TaskPopup({
   //Show confirmation modal for update
   const handleUpdate = () => {
     if (!task?.task_id) return;
+    const message = validate();
+    if (message) {
+      setError(message);
+      return;
+    }
     if (isRepeatingTask) {
       setRepeatPopupAction("edit");
       setShowRepeatPopup(true);
@@ -492,6 +506,8 @@ export default function TaskPopup({
       // Waiting -> Assigned promote
       if (isWaitingTask && hasStartFields) {
         const promoteBody = {
+          all_day: allDay,
+          blocks_time: allDay && blocksTime,
           start_date: startDate,
           end_date: endDate || startDate,
           start_time: startTime,
@@ -599,6 +615,7 @@ export default function TaskPopup({
         : {
             title,
             all_day: allDay,
+            blocks_time: allDay && blocksTime,
             start_date: startDate,
             end_date: endDate,
             start_time: startTime,
@@ -648,6 +665,7 @@ export default function TaskPopup({
     const payload = {
       title: title || "Title",
       all_day: allDay,
+      blocks_time: allDay && blocksTime,
       start_date: startDate,
       end_date: endDate || startDate,
       start_time: startTime,
@@ -788,16 +806,22 @@ export default function TaskPopup({
                   </label>
                 </>
               )}
-              <label>
+              {allDay ? (
+                <>
+                  <div>Duration: {dayCount > 0 ? dayCount + (dayCount === 1 ? " day" : " days") : "Choose dates"}</div>
+                  <label><input type="checkbox" checked={blocksTime} onChange={(e) => setBlocksTime(e.target.checked)} /> Blocks time on calendar</label>
+                </>
+              ) : <label>
                 Duration:
                 <input
-                  type="time"
+                  type={startDate && startTime && endTime ? "text" : "time"}
+                  readOnly={Boolean(startDate && startTime && endTime)}
                   step="60"
                   value={duration}
                   placeholder="--:--"
                   onChange={(e) => setDuration(e.target.value)}
                 />
-              </label>
+              </label>}
 
               {/* Repeat applies only to assigned tasks (has dates); BE handles series creation */}
               <label>

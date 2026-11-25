@@ -304,33 +304,9 @@ exports.getSuggestions = async (req, res) => {
     // Build busy intervals per day
     const busyByDay = new Map();
     for (const t of assigned) {
-      const dStr =
-        typeof t.task_start_date === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(t.task_start_date)
-          ? t.task_start_date
-          : fmtDate(new Date(t.task_start_date));
-      if (!dStr) continue;
-
-      // Normalize start/end as "HH:MM"
-      const startHHMM =
-        typeof t.task_start_time === "string"
-          ? t.task_start_time
-          : toHHMM(
-              new Date(t.task_start_time).getHours() * 60 +
-                new Date(t.task_start_time).getMinutes()
-            );
-      const endHHMM =
-        typeof t.task_end_time === "string"
-          ? t.task_end_time
-          : toHHMM(
-              new Date(t.task_end_time).getHours() * 60 +
-                new Date(t.task_end_time).getMinutes()
-            );
-
-      const sMin = parseHHMM(startHHMM);
-      const eMin = parseHHMM(endHHMM);
-      if (!(eMin > sMin)) continue;
-
+      if (t.task_all_day === 1) continue;
+      const first = toYMD(t.task_start_date);
+      const last = toYMD(t.task_end_date) || first;
       // Pick location
       let loc = null;
       if (
@@ -348,8 +324,16 @@ exports.getSuggestions = async (req, res) => {
         };
       }
 
-      if (!busyByDay.has(dStr)) busyByDay.set(dStr, []);
-      busyByDay.get(dStr).push({ start: sMin, end: eMin, loc });
+      const from = fmtDate(searchStartDate) > first ? fmtDate(searchStartDate) : first;
+      const until = fmtDate(searchEndDate) < last ? fmtDate(searchEndDate) : last;
+      for (let day = dayKey(from); fmtDate(day) <= until; day = addDays(day, 1)) {
+        const key = fmtDate(day);
+        const start = t.task_all_day || key !== first ? 0 : parseHHMM(t.task_start_time);
+        const end = t.task_all_day || key !== last ? 1440 : parseHHMM(t.task_end_time);
+        if (end <= start) continue;
+        if (!busyByDay.has(key)) busyByDay.set(key, []);
+        busyByDay.get(key).push({ start, end, loc });
+      }
     }
 
     // Merge overlapping intervals per day to simplify gaps

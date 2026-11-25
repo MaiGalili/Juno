@@ -58,10 +58,15 @@ export default function CalendarMain({
 
   //When a time slot is selected (for creating a new task)
   const handleSelectSlot = (slotInfo) => {
+    const { start, end, slots } = slotInfo;
+    const allDay = currentView === "month" || (start.getHours() === 0 && end.getHours() === 0 && +end - +start > 3600000);
+    const lastDay = allDay && slots?.length ? slots[slots.length - 1] : end;
     onCreateTask?.({
       task_start_date: format(slotInfo.start, "yyyy-MM-dd"),
-      task_end_date: format(slotInfo.end, "yyyy-MM-dd"),
-      task_all_day: true,
+      task_end_date: format(lastDay, "yyyy-MM-dd"),
+      task_all_day: allDay,
+      task_start_time: allDay ? "" : format(start, "HH:mm"),
+      task_end_time: allDay ? "" : format(end, "HH:mm"),
     });
   };
 

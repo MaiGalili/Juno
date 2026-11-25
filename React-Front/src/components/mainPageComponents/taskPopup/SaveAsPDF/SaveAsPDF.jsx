@@ -100,15 +100,34 @@ export default function SaveAsPDF({
           toInputDateString(task?.task_start_date) ||
           "-",
       ]);
-      rows.push(["Start Time", hhmm(task?.task_start_time) || "-"]);
-      rows.push(["End Time", hhmm(task?.task_end_time) || "-"]);
+      if (!task.task_all_day) {
+        rows.push(["Start Time", hhmm(task.task_start_time) || "-"]);
+        rows.push(["End Time", hhmm(task.task_end_time) || "-"]);
+      }
     } else {
       rows.push(["Due Date", toInputDateString(task?.task_duedate) || "-"]);
       rows.push(["Due Time", hhmm(task?.task_duetime) || "-"]);
     }
 
     // Core fields (duration, all-day, repeat)
-    rows.push(["Duration", hhmm(task?.task_duration) || "-"]);
+    if (task?.task_all_day) {
+      const start = toInputDateString(task.task_start_date);
+      const end = toInputDateString(task.task_end_date) || start;
+      const days = (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+      rows.push(["Duration", days + (days === 1 ? " day" : " days")]);
+      rows.push(["Blocks time on calendar", task.blocks_time ? "Yes" : "No"]);
+    } else {
+      let displayDuration = hhmm(task?.task_duration) || "-";
+      if (!waiting && task.task_start_time && task.task_end_time) {
+        const start = new Date(toInputDateString(task.task_start_date) + "T" + task.task_start_time);
+        const end = new Date(toInputDateString(task.task_end_date) + "T" + task.task_end_time);
+        const minutes = Math.round((end - start) / 60000);
+        if (Number.isFinite(minutes) && minutes >= 0) {
+          displayDuration = Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
+        }
+      }
+      rows.push(["Duration", displayDuration]);
+    }
     rows.push(["All Day", task?.task_all_day ? "Yes" : "No"]);
 
     const repeatStr =

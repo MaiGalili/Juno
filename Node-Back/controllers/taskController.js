@@ -17,6 +17,13 @@ function toHHMMSS(s) {
   return `${h}:${m}:${sec}`;
 }
 
+// MySQL TIME supports at most 838 hours. Longer calendar spans are derived from their endpoints.
+function storedDuration(value) {
+  const normalized = toHHMMSS(value);
+  if (!normalized || Number(normalized.split(":")[0]) > 838) return null;
+  return normalized;
+}
+
 // Normalize to YYYY-MM-DD
 function toYMD(val) {
   if (!val) return null;
@@ -131,6 +138,12 @@ async function createAssignedTask(req, res) {
   try {
     let series_id = null;
     let repeatDates = [start_date];
+    const firstStart = toUTCDate(start_date);
+    const firstEnd = toUTCDate(end_date || start_date);
+    if (!firstStart || !firstEnd || firstEnd < firstStart) {
+      return res.status(400).json({ success: false, message: "Invalid task date range" });
+    }
+    const spanMs = firstEnd.getTime() - firstStart.getTime();
 
     // Build the series if repetition requested
     if (task_repeat && task_repeat !== "none" && repeat_until) {
@@ -154,14 +167,14 @@ async function createAssignedTask(req, res) {
             ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
           [
             title || "Untitled Task",
-            duration,
+            all_day ? null : storedDuration(duration),
             note,
             toHHMMSS(buffer_time),
             final_location_id,
             custom_location_address || null,
             custom_location_latitude || null,
             custom_location_longitude || null,
-            all_day ? 1 : 0,
+            taskRepo.allDayMode(all_day, req.body.blocks_time),
             task_repeat || "none",
             toYMD(repeat_until) || null,
             email,
@@ -178,7 +191,7 @@ async function createAssignedTask(req, res) {
           [
             task_id,
             toYMD(date),
-            toYMD(date),
+            toYMD(new Date(toUTCDate(date).getTime() + spanMs)),
             toHHMMSS(start_time),
             toHHMMSS(end_time),
           ]
@@ -382,7 +395,8 @@ async function getAssignedTasks(req, res) {
             task_title: row.task_title,
             task_note: row.task_note,
             task_buffertime: row.task_buffertime,
-            task_all_day: row.task_all_day,
+            task_all_day: row.task_all_day ? 1 : 0,
+            blocks_time: row.task_all_day === 2,
             location_id: row.location_id,
             custom_location_address: row.custom_location_address,
             custom_location_latitude: row.custom_location_latitude,
@@ -401,7 +415,8 @@ async function getAssignedTasks(req, res) {
               location_address: row.loc_address,
               location_latitude: row.loc_latitude,
               location_longitude: row.loc_longitude,
-              task_all_day: row.task_all_day,
+              task_all_day: row.task_all_day ? 1 : 0,
+              blocks_time: row.task_all_day === 2,
             },
           };
         }
@@ -501,13 +516,10 @@ WHERE t.task_id = ?
     const newStartTimeStr = toHHMMSS(newStartTime);
     const newEndTimeStr = toHHMMSS(newEndTime);
 
-    const newAllDay =
-      all_day === undefined || all_day === null
-        ? row.task_all_day
-        : all_day
-        ? 1
-        : 0;
-    const newDuration = toHHMMSS(duration ?? row.task_duration);
+    const newAllDay = taskRepo.allDayMode(all_day ?? row.task_all_day, req.body.blocks_time ?? (row.task_all_day === 2));
+    const newDuration = newAllDay ? null : storedDuration(duration ?? row.task_duration);
+    const spanMs = toUTCDate(newEndDateStr) - toUTCDate(newStartDateStr);
+    const occurrenceEnd = date => toYMD(new Date(toUTCDate(date).getTime() + spanMs));
     const newNote = note ?? row.task_note;
     const newBuffer = toHHMMSS(buffer_time ?? row.task_buffertime);
     const newLocId = location_id ?? row.location_id ?? null;
@@ -651,7 +663,7 @@ WHERE t.task_id = ?
               newCustAddr,
               newCustLat,
               newCustLng,
-              newAllDay ? 1 : 0,
+              newAllDay,
               reqTaskRepeat,
               toYMD(reqRepeatUntil),
               email,
@@ -662,7 +674,7 @@ WHERE t.task_id = ?
           await db.promise().query(
             `INSERT INTO assigned (task_id, task_start_date, task_end_date, task_start_time, task_end_time)
              VALUES (?, ?, ?, ?, ?)`,
-            [newTid, d, d, newStartTimeStr, newEndTimeStr]
+            [newTid, d, occurrenceEnd(d), newStartTimeStr, newEndTimeStr]
           );
           // copy categories
           for (const cid of catsToApply) {
@@ -783,7 +795,7 @@ WHERE t.task_id = ?
             .promise()
             .query(updateAssignedSql + ` WHERE task_id = ?`, [
               d,
-              d,
+              occurrenceEnd(d),
               newStartTimeStr,
               newEndTimeStr,
               tid,
@@ -866,7 +878,7 @@ WHERE t.task_id = ?
           const rowDateEnd = allRows[i].d_end || allRows[i].d_start;
 
           const d = wantsDateRebuild ? dates[i] : rowDateStart;
-          const dEnd = wantsDateRebuild ? dates[i] : rowDateEnd;
+          const dEnd = wantsDateRebuild || end_date ? occurrenceEnd(d) : rowDateEnd;
 
           // Update task (with/without repeat fields)
           if (wantsDateRebuild) {
@@ -1266,13 +1278,14 @@ async function assignFromWaiting(req, res) {
 
     // 2) Build assigned payload (inherit original values, allow overrides)
     const assignedPayload = {
+      allDayMode: taskRepo.allDayMode(req.body.all_day, req.body.blocks_time),
       title: title ?? wt.task_title,
       note: note ?? wt.task_note ?? "",
       start_date: toYMD(start_date),
       end_date: toYMD(end_date || start_date),
       start_time: toHHMMSS(start_time),
       end_time: toHHMMSS(end_time),
-      duration: toHHMMSS(duration || wt.task_duration),
+      duration: req.body.all_day ? null : storedDuration(duration || wt.task_duration),
       buffer_time: toHHMMSS(buffer_time || wt.task_buffertime || "00:10:00"),
       category_ids:
         category_ids ??

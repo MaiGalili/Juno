@@ -86,10 +86,13 @@ function MainPage({ isLoggin, setIsLoggin }) {
         const startTime = task.task_start_time?.slice(0, 5);
         const endTime = task.task_end_time?.slice(0, 5);
 
-        const start =
+        const isAllDay = Boolean(task.task_all_day);
+        const start = isAllDay ? new Date(`${startDate}T00:00:00`) :
           startDate && startTime ? new Date(`${startDate}T${startTime}`) : null;
-        const end =
+        const end = isAllDay ? new Date(`${endDate || startDate}T00:00:00`) :
           endDate && endTime ? new Date(`${endDate}T${endTime}`) : null;
+
+        if (isAllDay) end.setDate(end.getDate() + 1);
 
         return {
           id: task.task_id,

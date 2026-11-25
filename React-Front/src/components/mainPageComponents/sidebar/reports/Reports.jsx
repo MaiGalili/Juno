@@ -98,7 +98,7 @@ const endOfRange = (start, kind) => {
   return d;
 };
 
-const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+
 
 // Client-side CSV builder
 function downloadCSV(filename, rows) {
@@ -181,7 +181,7 @@ export default function Reports({
   });
   const mode = (userSettings?.travel_mode || "driving").toLowerCase();
 
-  const startDate = useMemo(() => new Date(start), [start]);
+  const startDate = useMemo(() => new Date(`${start}T00:00:00`), [start]);
   const endDate = useMemo(() => endOfRange(startDate, kind), [startDate, kind]);
 
   // Filter tasks that overlap the range
@@ -196,6 +196,8 @@ export default function Reports({
     });
   }, [tasks, startDate, endDate]);
 
+  const allDayCount = inRange.filter(t => t.raw?.task_all_day).length;
+
   // Working hours clip (per day)
   const dayStartMin = parseTimeToMin(userSettings?.start_day_time || "08:00");
   const dayEndMin = parseTimeToMin(userSettings?.end_day_time || "21:00");
@@ -208,41 +210,28 @@ export default function Reports({
   }, [userLocations]);
 
   // Compute scheduled minutes for a task, clipped into working hours per day
+  function workIntervals(t) {
+    if (!t.start || !t.end || (t.raw?.task_all_day && !t.raw.blocks_time)) return [];
+    const first = Math.max(+t.start, +startDate);
+    const last = Math.min(+t.end, +endDate);
+    const day = new Date(first);
+    day.setHours(0, 0, 0, 0);
+    const intervals = [];
+    while (+day < last) {
+      const workStart = new Date(day);
+      const workEnd = new Date(day);
+      workStart.setMinutes(dayStartMin);
+      workEnd.setMinutes(dayEndMin);
+      const from = Math.max(first, +workStart);
+      const to = Math.min(last, +workEnd);
+      if (to > from) intervals.push([from, to]);
+      day.setDate(day.getDate() + 1);
+    }
+    return intervals;
+  }
+
   function durationWithinWorkday(t) {
-    if (!t?.start || !t?.end) return 0;
-    if (
-      t.task_all_day === 1 ||
-      t.task_all_day === true ||
-      t?.raw?.task_all_day
-    ) {
-      return 0;
-    }
-
-    let sum = 0;
-    const cur = new Date(Math.max(t.start.getTime(), startDate.getTime()));
-    const stop = new Date(Math.min(t.end.getTime(), endDate.getTime()));
-
-    while (cur < stop) {
-      const dayStr = format(cur, "yyyy-MM-dd");
-      const dayStart = new Date(`${dayStr}T00:00:00`);
-      const nextDay = new Date(dayStart);
-      nextDay.setDate(nextDay.getDate() + 1);
-
-      const segStart = new Date(Math.max(cur.getTime(), dayStart.getTime()));
-      const segEnd = new Date(Math.min(stop.getTime(), nextDay.getTime()));
-
-      const segStartMin = segStart.getHours() * 60 + segStart.getMinutes();
-      const segEndMin = segEnd.getHours() * 60 + segEnd.getMinutes();
-
-      const clippedStart = clamp(segStartMin, dayStartMin, dayEndMin);
-      const clippedEnd = clamp(segEndMin, dayStartMin, dayEndMin);
-
-      if (clippedEnd > clippedStart) sum += clippedEnd - clippedStart;
-
-      cur.setDate(cur.getDate() + 1);
-      cur.setHours(0, 0, 0, 0);
-    }
-    return sum;
+    return workIntervals(t).reduce((sum, [from, to]) => sum + (to - from) / 60000, 0);
   }
 
   // Totals & breakdowns
@@ -313,7 +302,14 @@ export default function Reports({
       capacityMin += Math.max(0, dayEndMin - dayStartMin);
       d.setDate(d.getDate() + 1);
     }
-    const freeMin = Math.max(0, capacityMin - scheduledMin);
+    const intervals = inRange.flatMap(workIntervals).sort((a, b) => a[0] - b[0]);
+    let busyMin = 0;
+    let previousEnd = -Infinity;
+    for (const [from, to] of intervals) {
+      busyMin += Math.max(0, to - Math.max(from, previousEnd)) / 60000;
+      previousEnd = Math.max(previousEnd, to);
+    }
+    const freeMin = Math.max(0, capacityMin - busyMin);
 
     const catRows = Array.from(byCategory.entries())
       .map(([name, mins]) => ({ name, mins }))
@@ -430,7 +426,8 @@ export default function Reports({
 
   const exportSummaryCSV = () => {
     const rows = [
-      { section: "Totals", name: "Tasks", value: inRange.length },
+      { section: "Totals", name: "Tasks", value: inRange.length - allDayCount },
+      { section: "Totals", name: "All-day events", value: allDayCount },
       {
         section: "Totals",
         name: "Scheduled (min)",
@@ -508,7 +505,7 @@ export default function Reports({
             <div className={s.label}>Range</div>
             <div className={s.rangeBox}>
               {format(startDate, "dd/MM/yyyy")} –{" "}
-              {format(endDate, "dd/MM/yyyy")}
+              {format(new Date(+endDate - 1), "dd/MM/yyyy")}
             </div>
           </div>
         </div>
@@ -518,7 +515,11 @@ export default function Reports({
           <div className={s.kpis}>
             <div className={s.kpi}>
               <div className={s.kpiTitle}>Tasks</div>
-              <div className={s.kpiValue}>{inRange.length}</div>
+              <div className={s.kpiValue}>{inRange.length - allDayCount}</div>
+            </div>
+            <div className={s.kpi}>
+              <div className={s.kpiTitle}>All-day events</div>
+              <div className={s.kpiValue}>{allDayCount}</div>
             </div>
             <div className={s.kpi}>
               <div className={s.kpiTitle}>Scheduled</div>
