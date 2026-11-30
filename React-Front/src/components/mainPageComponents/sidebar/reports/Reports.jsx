@@ -1,83 +1,12 @@
 // components/mainPageComponents/sidebar/reports/Reports.jsx
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import s from "./reports.module.css";
 import { format } from "date-fns";
 
-// Helpers
-
-// Approximate distance (km) between two coords (used for fallback travel calc)
-function haversineKm(a, b) {
-  if (!a || !b || a.lat == null || b.lat == null) return 0;
-  const toRad = (x) => (x * Math.PI) / 180;
-  const R = 6371; // km
-  const dLat = toRad(b.lat - a.lat);
-  const dLon = toRad(b.lng - a.lng);
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
-}
-
-// Average speeds for fallback 
-const speedKmhByMode = {
-  driving: 35, 
-  walking: 5,
-  bicycling: 15,
-  transit: 25,
-};
+import { getTaskLocation, useTravel, summarizeTravel } from "../../travel";
+import { exportReportPDF } from "./printReport";
 
 // Pull a location name + coords from a task
-function getTaskLocation(task, locMap) {
-  const raw = task?.raw || {};
-
-  // 1) custom location (task/raw)
-  const customLat =
-    raw.custom_location_latitude ?? task?.custom_location_latitude;
-  const customLng =
-    raw.custom_location_longitude ?? task?.custom_location_longitude;
-  const customAddr =
-    raw.custom_location_address ?? task?.custom_location_address;
-  if (customLat != null && customLng != null) {
-    return {
-      name: customAddr || "Custom place",
-      lat: Number(customLat),
-      lng: Number(customLng),
-    };
-  }
-
-  // 2) favorite from the JOIN 
-  const rawLat =
-    raw.location_latitude ?? raw.loc_latitude ?? raw.latitude ?? null;
-  const rawLng =
-    raw.location_longitude ?? raw.loc_longitude ?? raw.longitude ?? null;
-  const rawName = raw.location_name || raw.location_address;
-  if (rawLat != null && rawLng != null) {
-    return {
-      name: rawName || "Location",
-      lat: Number(rawLat),
-      lng: Number(rawLng),
-    };
-  }
-
-  // 3) fallback by location_id via userLocations map
-  const locId = task?.location_id ?? raw?.location_id ?? null; 
-  if (locId != null && locMap) {
-    const loc = locMap.get(String(locId));
-    if (loc) {
-      const lat = loc.location_latitude ?? loc.latitude ?? loc.lat ?? null;
-      const lng = loc.location_longitude ?? loc.longitude ?? loc.lng ?? null;
-      const name =
-        loc.location_name ?? loc.name ?? loc.location_address ?? "Location";
-      if (lat != null && lng != null) {
-        return { name, lat: Number(lat), lng: Number(lng) };
-      }
-      return { name, lat: null, lng: null };
-    }
-  }
-
-  return { name: "", lat: null, lng: null };
-}
-
 const toHM = (mins) => {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
@@ -125,44 +54,6 @@ function downloadCSV(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
-// Build travel “legs” between consecutive tasks per day
-function buildTravelLegs(tasks, locMap) {
-  // Only tasks with concrete times (skip all-day)
-  const clean = tasks.filter(
-    (t) =>
-      t?.start &&
-      t?.end &&
-      !(t.task_all_day === 1 || t.task_all_day === true || t?.raw?.task_all_day)
-  );
-
-  // Group by day to avoid cross-day legs
-  const byDay = new Map();
-  for (const t of clean) {
-    const key = format(t.start, "yyyy-MM-dd");
-    if (!byDay.has(key)) byDay.set(key, []);
-    byDay.get(key).push(t);
-  }
-
-  const legs = [];
-  for (const [, list] of byDay) {
-    list.sort((a, b) => a.start - b.start);
-
-    for (let i = 0; i < list.length - 1; i++) {
-      const A = getTaskLocation(list[i], locMap);
-      const B = getTaskLocation(list[i + 1], locMap);
-
-      if (A.lat == null || B.lat == null) continue;
-      if (A.lat === B.lat && A.lng === B.lng) continue;
-
-      legs.push({
-        from: { lat: A.lat, lng: A.lng },
-        to: { lat: B.lat, lng: B.lng },
-      });
-    }
-  }
-  return legs;
-}
-
 export default function Reports({
   open,
   onClose,
@@ -172,14 +63,6 @@ export default function Reports({
 }) {
   const [kind, setKind] = useState("week"); // day | week | month | year
   const [start, setStart] = useState(() => format(new Date(), "yyyy-MM-dd"));
-
-  // Aggregated Google travel (updated via effect)
-  const [gmTravel, setGmTravel] = useState({
-    km: 0,
-    min: 0,
-    usedFallback: false,
-  });
-  const mode = (userSettings?.travel_mode || "driving").toLowerCase();
 
   const startDate = useMemo(() => new Date(`${start}T00:00:00`), [start]);
   const endDate = useMemo(() => endOfRange(startDate, kind), [startDate, kind]);
@@ -202,12 +85,8 @@ export default function Reports({
   const dayStartMin = parseTimeToMin(userSettings?.start_day_time || "08:00");
   const dayEndMin = parseTimeToMin(userSettings?.end_day_time || "21:00");
 
-  // User locations by id
-  const locMap = useMemo(() => {
-    const m = new Map();
-    for (const l of userLocations) m.set(String(l.location_id), l);
-    return m;
-  }, [userLocations]);
+  const { locMap, trips } = useTravel(inRange, userLocations, userSettings);
+  const gmTravel = summarizeTravel(trips);
 
   // Compute scheduled minutes for a task, clipped into working hours per day
   function workIntervals(t) {
@@ -240,24 +119,6 @@ export default function Reports({
     const byCategory = new Map();
     const byLocation = new Map();
 
-    // Travel fallback (used only if Google call fails)
-    const mode = (userSettings?.travel_mode || "driving").toLowerCase();
-    const kmh = speedKmhByMode[mode] ?? 30;
-    let travelKm = 0;
-    let travelMin = 0;
-
-    // Sort only the tasks in range by start for travel calc
-    const sorted = [...inRange]
-      .filter(
-        (t) =>
-          !(
-            t.task_all_day === 1 ||
-            t.task_all_day === true ||
-            t?.raw?.task_all_day
-          )
-      )
-      .sort((a, b) => a.start - b.start);
-
     for (const t of inRange) {
       const mins = durationWithinWorkday(t);
       scheduledMin += mins;
@@ -281,18 +142,6 @@ export default function Reports({
       if (loc.name) {
         byLocation.set(loc.name, (byLocation.get(loc.name) || 0) + mins);
       }
-    }
-
-    // Fallback travel legs between consecutive tasks (km + mins)
-    for (let i = 0; i < sorted.length - 1; i++) {
-      const A = getTaskLocation(sorted[i], locMap);
-      const B = getTaskLocation(sorted[i + 1], locMap);
-      if (A.lat == null || B.lat == null) continue;
-      if (A.lat === B.lat && A.lng === B.lng) continue;
-
-      const km = haversineKm(A, B);
-      travelKm += km;
-      travelMin += Math.ceil((km / kmh) * 60);
     }
 
     // Working capacity minutes across days in range
@@ -324,8 +173,6 @@ export default function Reports({
       capacityMin,
       catRows,
       locRows,
-      travelKm,
-      travelMin,
     };
   }, [
     inRange,
@@ -336,72 +183,19 @@ export default function Reports({
     userSettings?.travel_mode,
   ]);
 
-  // Compute Google-based travel (meters/seconds) with fallback to haversine
-  useEffect(() => {
-    let cancelled = false;
+  const travelStatus = gmTravel?.status ?? "Calculating";
+  const travelSuffix = travelStatus === "Estimated" ? " (estimated)" : "";
 
-    async function computeTravel() {
-      const legs = buildTravelLegs(inRange, locMap);
-      if (legs.length === 0) {
-        if (!cancelled) setGmTravel({ km: 0, min: 0, usedFallback: false });
-        return;
-      }
-
-      try {
-        const res = await fetch("http://localhost:8801/api/travel/matrix", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ legs, mode }),
-        });
-        const data = await res.json();
-
-        if (data?.success) {
-          // Expected backend response: meters + seconds
-          const km = (data.meters || 0) / 1000;
-          const min = Math.round((data.seconds || 0) / 60);
-          if (!cancelled) setGmTravel({ km, min, usedFallback: false });
-          return;
-        }
-        throw new Error("distance matrix failed");
-      } catch (e) {
-        // Fallback (no Google or API error): estimate by haversine + average speed
-        let travelKm = 0;
-        let travelMin = 0;
-        const kmh = speedKmhByMode[mode] ?? 30;
-        const sorted = [...inRange]
-          .filter(
-            (t) =>
-              !(
-                t.task_all_day === 1 ||
-                t.task_all_day === true ||
-                t?.raw?.task_all_day
-              )
-          )
-          .sort((a, b) => a.start - b.start);
-        for (let i = 0; i < sorted.length - 1; i++) {
-          const A = getTaskLocation(sorted[i], locMap);
-          const B = getTaskLocation(sorted[i + 1], locMap);
-          if (A.lat == null || B.lat == null) continue;
-          if (A.lat === B.lat && A.lng === B.lng) continue;
-          const km = haversineKm(A, B);
-          travelKm += km;
-          travelMin += Math.ceil((km / kmh) * 60);
-        }
-        if (!cancelled)
-          setGmTravel({ km: travelKm, min: travelMin, usedFallback: true });
-      }
-    }
-
-    computeTravel();
-    return () => {
-      cancelled = true;
-    };
-  }, [inRange, locMap, mode]);
+  const metrics = [
+    ["Tasks", inRange.length - allDayCount], ["All-day events", allDayCount],
+    ["Scheduled", toHM(totals.scheduledMin)], ["Free time", toHM(totals.freeMin)],
+    ["Capacity", toHM(totals.capacityMin)],
+    ["Travel time", gmTravel?.min == null ? travelStatus : toHM(gmTravel.min) + travelSuffix],
+    ["Distance", gmTravel?.km == null ? travelStatus : gmTravel.km.toFixed(1) + " km" + travelSuffix],
+  ];
 
   // CSV exports: per-task (detailed) and summary (totals + breakdowns)
-  const exportCSV = () => {
-    const rows = inRange.map((t) => {
+  const taskRows = () => inRange.map((t) => {
       const loc = getTaskLocation(t, locMap);
       return {
         title: t.title,
@@ -415,17 +209,17 @@ export default function Reports({
         note: t.note || "",
       };
     });
+  const exportCSV = () => {
     downloadCSV(
       `report_${format(startDate, "yyyyMMdd")}_${format(
         endDate,
         "yyyyMMdd"
       )}.csv`,
-      rows
+      taskRows()
     );
   };
 
-  const exportSummaryCSV = () => {
-    const rows = [
+  const summaryRows = [
       { section: "Totals", name: "Tasks", value: inRange.length - allDayCount },
       { section: "Totals", name: "All-day events", value: allDayCount },
       {
@@ -435,13 +229,14 @@ export default function Reports({
       },
       { section: "Totals", name: "Free (min)", value: totals.freeMin },
       { section: "Totals", name: "Capacity (min)", value: totals.capacityMin },
-      { section: "Totals", name: "Travel (min)", value: gmTravel.min },
+      { section: "Totals", name: "Travel (min)", value: gmTravel?.min ?? travelStatus },
       {
         section: "Totals",
         name: "Distance (km)",
-        value: gmTravel.km.toFixed(2),
+        value: gmTravel?.km?.toFixed(2) ?? travelStatus,
       },
 
+      { section: "Totals", name: "Travel status", value: travelStatus },
       ...totals.catRows.map((r) => ({
         section: "By Category",
         name: r.name,
@@ -453,12 +248,13 @@ export default function Reports({
         value: r.mins,
       })),
     ];
+  const exportSummaryCSV = () => {
     downloadCSV(
       `summary_${format(startDate, "yyyyMMdd")}_${format(
         endDate,
         "yyyyMMdd"
       )}.csv`,
-      rows
+      summaryRows
     );
   };
 
@@ -513,38 +309,12 @@ export default function Reports({
         {/* Breakdowns */}
         <div className={s.preview}>
           <div className={s.kpis}>
-            <div className={s.kpi}>
-              <div className={s.kpiTitle}>Tasks</div>
-              <div className={s.kpiValue}>{inRange.length - allDayCount}</div>
-            </div>
-            <div className={s.kpi}>
-              <div className={s.kpiTitle}>All-day events</div>
-              <div className={s.kpiValue}>{allDayCount}</div>
-            </div>
-            <div className={s.kpi}>
-              <div className={s.kpiTitle}>Scheduled</div>
-              <div className={s.kpiValue}>{toHM(totals.scheduledMin)}</div>
-            </div>
-            <div className={s.kpi}>
-              <div className={s.kpiTitle}>Free time</div>
-              <div className={s.kpiValue}>{toHM(totals.freeMin)}</div>
-            </div>
-            <div className={s.kpi}>
-              <div className={s.kpiTitle}>Capacity</div>
-              <div className={s.kpiValue}>{toHM(totals.capacityMin)}</div>
-            </div>
-          </div>
-
-          <div className={s.kpi}>
-            <div className={s.kpiTitle}>Travel time</div>
-            <div className={s.kpiValue}>{toHM(gmTravel.min)}</div>
-          </div>
-          <div className={s.kpi}>
-            <div className={s.kpiTitle}>Distance</div>
-            <div className={s.kpiValue}>
-              {gmTravel.km.toFixed(1)} km
-              {gmTravel.usedFallback ? " (est.)" : ""}
-            </div>
+            {metrics.map(([name, value]) => (
+              <div className={s.kpi} key={name}>
+                <div className={s.kpiTitle}>{name}</div>
+                <div className={s.kpiValue}>{value}</div>
+              </div>
+            ))}
           </div>
 
           <div className={s.columns}>
@@ -587,10 +357,13 @@ export default function Reports({
           <button className={s.btnGhost} onClick={onClose}>
             Close
           </button>
-          <button className={s.btnGhost} onClick={exportSummaryCSV}>
+          <button className={s.btnGhost} onClick={exportSummaryCSV} disabled={!gmTravel}>
             Summary CSV
           </button>
-          <button className={s.btnPrimary} onClick={exportCSV}>
+          <button className={s.btnPrimary} disabled={!gmTravel} onClick={() => exportReportPDF({ startDate, endDate, metrics, totals, tasks: taskRows(), travelStatus })}>
+            Save as PDF
+          </button>
+          <button className={s.btnGhost} onClick={exportCSV}>
             Download CSV
           </button>
         </div>

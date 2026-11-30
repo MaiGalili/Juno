@@ -1,3 +1,4 @@
+const { reserveTravelRequests } = require("../services/googleQuota");
 // controllers/travelController.js
 
 // Normalize travel mode to one of the supported Google modes
@@ -37,6 +38,9 @@ async function distanceMatrix(req, res) {
      key: process.env.GOOGLE_MAPS_API_KEY, 
    });
 
+   if (!await reserveTravelRequests(legs.length ** 2)) {
+     return res.status(429).json({ success: false, message: "Daily travel limit reached." });
+   }
    const resp = await fetch(
      `https://maps.googleapis.com/maps/api/distancematrix/json?${params.toString()}`
    );

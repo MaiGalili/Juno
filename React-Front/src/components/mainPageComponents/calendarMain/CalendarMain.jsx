@@ -1,9 +1,9 @@
 // components/mainPageComponents/calendarMain/CalendarMain.jsx
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
-import { format, parse, startOfWeek, getDay } from "date-fns";
+import { format, parse, startOfWeek, getDay, startOfMonth, endOfMonth, endOfWeek, startOfDay, addDays } from "date-fns";
 import "react-big-calendar/lib/css/react-big-calendar.css";
-import TaskPopup from "../taskPopup/TaskPopup";
+import { calendarWithTravel, useTravel } from "../travel";
 
 // Locale configuration for the calendar (English - US)
 const locales = {
@@ -19,12 +19,17 @@ const localizer = dateFnsLocalizer({
   locales,
 });
 
+function EventTitle({ event }) {
+  return event.travelLabel || event.title;
+}
+
 export default function CalendarMain({
   userEmail,
   tasks,
   fetchTasks,
   userCategories,
   userLocations,
+  userSettings,
   onSelectTask,
   onCreateTask,
   date,
@@ -33,8 +38,19 @@ export default function CalendarMain({
   //State
   const [currentView, setCurrentView] = useState("week");
 
+  const visibleTasks = useMemo(() => {
+    const first = currentView === "month" ? startOfWeek(startOfMonth(date)) :
+      currentView === "week" ? startOfWeek(date) : startOfDay(date);
+    const last = currentView === "month" ? addDays(startOfDay(endOfWeek(endOfMonth(date))), 1) :
+      addDays(first, currentView === "week" ? 7 : 1);
+    return tasks.filter(t => t.start && t.end && t.start < last && t.end > first);
+  }, [tasks, currentView, date]);
+  const { trips } = useTravel(visibleTasks, userLocations, userSettings);
+  const events = calendarWithTravel(visibleTasks, trips);
+
   //Style customizer for events
   const eventStyleGetter = (event) => {
+    if (event.travelTo) return { style: { background: "#e4effa", border: "1px dashed #34648b", color: "#173b59", display: "flex", flexDirection: "column-reverse", justifyContent: "flex-end" } };
     const colors = event.categories?.map((c) => c.color) || ["#ccc"];
     const background =
       colors.length > 1
@@ -53,7 +69,8 @@ export default function CalendarMain({
 
   //When an existing task is selected from the calendar
   const handleSelectEvent = (event) => {
-    onSelectTask?.(event.raw || event);
+    const task = event.travelTo || event;
+    onSelectTask?.(task.raw || task);
   };
 
   //When a time slot is selected (for creating a new task)
@@ -85,7 +102,10 @@ export default function CalendarMain({
     <div style={{ height: "calc(100vh - 100px)", padding: "20px" }}>
       <Calendar
         localizer={localizer}
-        events={tasks}
+        events={events}
+        components={{ event: EventTitle }}
+        dayLayoutAlgorithm="no-overlap"
+        formats={{ eventTimeRangeFormat: ({ start, end }, culture, loc) => loc.format(start, "HH:mm", culture) + "-" + loc.format(end, "HH:mm", culture) }}
         startAccessor="start"
         endAccessor="end"
         views={["day", "week", "month"]}

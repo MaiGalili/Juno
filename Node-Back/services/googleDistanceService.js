@@ -1,83 +1,66 @@
-// services/googleDistanceService.js
 const fetch = require("node-fetch");
 
-// Simple in-memory cache
-const cache = new Map();
-const TTL_MS = 5 * 60 * 1000; // 5 minutes
+const { reserveTravelRequests } = require("./googleQuota");
 
-// Stable cache key for a (from -> to, mode, departure) query
-function cacheKey({ from, to, mode, departSec }) {
-  const fLat = Number(from.lat),
-    fLng = Number(from.lng);
-  const tLat = Number(to.lat),
-    tLng = Number(to.lng);
-  const f = `${fLat.toFixed(5)},${fLng.toFixed(5)}`;
-  const t = `${tLat.toFixed(5)},${tLng.toFixed(5)}`;
-  const bucket = Math.floor(departSec / 300) * 300; // 300s = 5 minutes
-  return `${f}|${t}|${mode}|${bucket}`;
+const cache = new Map();
+const ttlMs = 5 * 60 * 1000;
+const speeds = { driving: 35, walking: 5, bicycling: 15, transit: 25 };
+const unknown = { distance_meters: null, duration_seconds: null, status: "UNKNOWN" };
+
+function validPoint(p) {
+  return p && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 &&
+    Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
 }
 
-// Query Google Distance Matrix and return ETA in minutes (rounded up)
-async function distanceMatrixMinutes(from, to, mode = "driving", departSec) {
-  // Missing coordinates -> signal caller to fallback
-  if (!from || !to || from.lat == null || to.lat == null) return 0;
+function estimate(from, to, mode) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((to.lat - from.lat) * rad / 2) ** 2 +
+    Math.cos(from.lat * rad) * Math.cos(to.lat * rad) * Math.sin((to.lng - from.lng) * rad / 2) ** 2;
+  const km = 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
+  return { distance_meters: km * 1000, duration_seconds: km / speeds[mode] * 3600, status: "ESTIMATED" };
+}
 
-  if (!process.env.GOOGLE_MAPS_API_KEY) {
-    console.warn("[DM] No GOOGLE_MAPS_API_KEY set: Using fallback");
-    return null;
-  }
-
-  // Check cache
-  const key = cacheKey({ from, to, mode, departSec });
+async function travelLeg(from, to, mode = "driving", departSec = Date.now() / 1000, arrivalSec) {
+  if (!validPoint(from) || !validPoint(to)) return unknown;
+  if (from.lat === to.lat && from.lng === to.lng) return { distance_meters: 0, duration_seconds: 0, status: "OK" };
+  if (!Object.hasOwn(speeds, mode)) mode = "driving";
   const now = Date.now();
+  if (Number.isFinite(arrivalSec)) {
+    if (arrivalSec < now / 1000) return estimate(from, to, mode);
+    departSec = arrivalSec - estimate(from, to, mode).duration_seconds;
+  }
+  const departure = Math.max(Math.floor(departSec), Math.floor(now / 1000) + 60);
+  const key = [from.lat, from.lng, to.lat, to.lng, mode, Math.floor(departure / 300)].join("|");
   const hit = cache.get(key);
-  if (hit && now - hit.t < TTL_MS) return hit.v;
+  if (hit && hit.expires > now) return hit.result;
+  if (process.env.GOOGLE_TRAVEL_LIVE !== "true" || !process.env.GOOGLE_MAPS_API_KEY) return estimate(from, to, mode);
 
-  // Build Distance Matrix request
   const params = new URLSearchParams({
-    origins: `${from.lat},${from.lng}`,
-    destinations: `${to.lat},${to.lng}`,
-    mode, // driving | walking | bicycling | transit
-    //  Departure at least slightly in the future
-    departure_time: String(
-      Math.max(departSec, Math.floor(Date.now() / 1000) + 60)
-    ),
-    units: "metric",
+    origins: from.lat + "," + from.lng,
+    destinations: to.lat + "," + to.lng,
+    mode,
     key: process.env.GOOGLE_MAPS_API_KEY,
   });
-
-  const url = `https://maps.googleapis.com/maps/api/distancematrix/json?${params.toString()}`;
-
+  if (mode === "driving" || mode === "transit") params.set("departure_time", String(departure));
+  let result;
   try {
-    const resp = await fetch(url);
-    if (!resp.ok) throw new Error(`DM HTTP ${resp.status}`);
-
-    const json = await resp.json();
-    const el = json?.rows?.[0]?.elements?.[0];
-
-    // API-level failures
-    if (!resp.ok || !el || el.status !== "OK") {
-      console.warn("[DM] Fallback:", {
-        http: resp.status,
-        elStatus: el?.status,
-        error: json?.error_message,
-      });
-      return null; // force fallback
-    }
-
-    // Prefer duration_in_traffic when available (mainly for driving mode)
-    const secs =
-      (el.duration_in_traffic && el.duration_in_traffic.value) ||
-      (el.duration && el.duration.value) ||
-      0;
-
-    const mins = Math.ceil(secs / 60);
-    cache.set(key, { v: mins, t: now });
-    return mins;
-  } catch (e) {
-    // Network/transport errors
-    return null;
+    if (!await reserveTravelRequests()) return estimate(from, to, mode);
+    const response = await fetch("https://maps.googleapis.com/maps/api/distancematrix/json?" + params, { timeout: 5000 });
+    if (!response.ok) return estimate(from, to, mode);
+    const data = await response.json();
+    const el = data.rows?.[0]?.elements?.[0];
+    if (["ZERO_RESULTS", "NOT_FOUND", "MAX_ROUTE_LENGTH_EXCEEDED"].includes(el?.status)) return unknown;
+    const meters = el?.distance?.value;
+    const seconds = el?.duration_in_traffic?.value ?? el?.duration?.value;
+    if (data.status !== "OK" || el?.status !== "OK" || !Number.isFinite(meters) || meters < 0 ||
+        !Number.isFinite(seconds) || seconds < 0) return estimate(from, to, mode);
+    result = { distance_meters: meters, duration_seconds: seconds, status: "OK" };
+  } catch {
+    return estimate(from, to, mode);
   }
+  if (cache.size >= 2000) cache.delete(cache.keys().next().value);
+  cache.set(key, { expires: now + ttlMs, result });
+  return result;
 }
 
-module.exports = { distanceMatrixMinutes };
+module.exports = { travelLeg };

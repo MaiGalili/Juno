@@ -131,7 +131,7 @@ export default function TaskPopup({
       setLocationId("");
       setCustomAddress("");
       setCustomCoords({ lat: null, lng: null });
-      setUseFavorite(false);
+      setUseFavorite(true);
       setTaskRepeat("none");
       setRepeatUntil("");
     } else {
@@ -194,12 +194,12 @@ export default function TaskPopup({
         setUseFavorite(false);
         setCustomAddress(task.custom_location_address);
         setCustomCoords({
-          lat: task?.custom_location_latitude || null,
-          lng: task?.custom_location_longitude || null,
+          lat: task?.custom_location_latitude ?? null,
+          lng: task?.custom_location_longitude ?? null,
         });
         setLocationId("");
       } else {
-        setUseFavorite(false);
+        setUseFavorite(true);
         setLocationId("");
         setCustomAddress("");
         setCustomCoords({ lat: null, lng: null });
@@ -254,10 +254,6 @@ export default function TaskPopup({
       setEndTime("");
       setTaskRepeat("none");
       setRepeatUntil("");
-      setUseFavorite(false);
-      setLocationId("");
-      setCustomAddress("");
-      setCustomCoords({ lat: null, lng: null });
     }
   }, [dueDate]);
 
@@ -903,11 +899,12 @@ export default function TaskPopup({
               </label>
 
               {/* Location toggle: saved favorite vs custom Google address */}
-              <label>
+              <div role="group" aria-label="Location">
                 Location:
                 <div>
                   <button
                     type="button"
+                    aria-pressed={useFavorite}
                     style={{ background: useFavorite ? "#efefef" : "#fff" }}
                     onClick={() => setUseFavorite(true)}
                   >
@@ -915,6 +912,7 @@ export default function TaskPopup({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={!useFavorite}
                     style={{ background: !useFavorite ? "#efefef" : "#fff" }}
                     onClick={() => setUseFavorite(false)}
                   >
@@ -924,6 +922,7 @@ export default function TaskPopup({
                 {useFavorite ? (
                   <>
                     <select
+                      aria-label="Favorite location"
                       value={locationId}
                       onChange={(e) => setLocationId(e.target.value)}
                     >
@@ -943,10 +942,10 @@ export default function TaskPopup({
                     value={customAddress}
                     onChange={(val) => setCustomAddress(val)}
                     onSelectCoords={(coords) => setCustomCoords(coords)}
-                    placeholder="Type or select address"
+                    placeholder="Enter an address"
                   />
                 )}
-              </label>
+              </div>
 
               <label>
                 Note:

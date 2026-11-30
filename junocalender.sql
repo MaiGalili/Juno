@@ -283,7 +283,8 @@ CREATE TABLE `users` (
   `start_day_time` time NOT NULL DEFAULT '08:00:00',
   `end_day_time` time NOT NULL DEFAULT '21:00:00',
   `waiting_list_max` int(11) NOT NULL DEFAULT 10,
-  `default_location_id` int(11) DEFAULT NULL
+  `default_location_id` int(11) DEFAULT NULL,
+  `travel_mode` enum('driving','walking','bicycling','transit') NOT NULL DEFAULT 'driving'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --

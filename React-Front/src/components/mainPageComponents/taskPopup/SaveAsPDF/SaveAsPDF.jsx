@@ -195,7 +195,7 @@ export default function SaveAsPDF({
       disabled={disabled}
       className={className}
     >
-      Save as PDF
+      Export task as PDF
     </button>
   );
 }

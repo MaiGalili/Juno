@@ -246,6 +246,7 @@ function MainPage({ isLoggin, setIsLoggin }) {
         </div>
         <div className={classes.calendar}>
           <CalendarMain
+              userSettings={userSettings}
             userEmail={userEmail}
             tasks={tasks}
             fetchTasks={fetchTasks}

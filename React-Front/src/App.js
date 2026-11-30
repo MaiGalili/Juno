@@ -1,15 +1,11 @@
 //React-Front/src/App.js
 import React, { useState, useEffect } from "react";
 import { Routes, Route, BrowserRouter, Navigate } from "react-router-dom";
-import { LoadScript } from "@react-google-maps/api";
 
 // Page components
 import LandingPage from "./pages/landingPage/LandingPage.jsx";
 import Calendar from "./pages/mainPage/MainPage.jsx";
 import Error404 from "./pages/error404/Error404.jsx";
-
-// Google Maps libraries to load (for Places Autocomplete, etc.)
-const libraries = ["places"];
 
 function App() {
   // Logged-in user email
@@ -37,49 +33,44 @@ function App() {
   const isLoggin = userEmail !== null; // Boolean: is the user logged in
 
   return (
-    <LoadScript
-      googleMapsApiKey={process.env.REACT_APP_GOOGLE_MAPS_API_KEY}
-      libraries={libraries}
-    >
-      <BrowserRouter>
-        <div className="App">
-          {loading ? (
-            // While checking session, show loading message
-            <div style={{ textAlign: "center", marginTop: "50px" }}>
-              <h2>Loading...</h2>
-            </div>
-          ) : (
-            <Routes>
-              {/* Landing page (login/signup) */}
-              <Route
-                path="/"
-                element={<LandingPage setIsLoggin={setUserEmail} />}
-              />
+    <BrowserRouter>
+      <div className="App">
+        {loading ? (
+          // While checking session, show loading message
+          <div style={{ textAlign: "center", marginTop: "50px" }}>
+            <h2>Loading...</h2>
+          </div>
+        ) : (
+          <Routes>
+            {/* Landing page (login/signup) */}
+            <Route
+              path="/"
+              element={<LandingPage setIsLoggin={setUserEmail} />}
+            />
 
-              {/* 404- Any non-existent route */}
-              <Route path="*" element={<Error404 />} />
+            {/* 404- Any non-existent route */}
+            <Route path="*" element={<Error404 />} />
 
-              {/* Calendar page - requires login */}
-              <Route
-                path="/calendar"
-                element={
-                  isLoggin ? (
-                    <Calendar
-                      isLoggin={isLoggin}
-                      setIsLoggin={setUserEmail}
-                      userEmail={userEmail}
-                    />
-                  ) : (
-                    // Redirect to login if not logged in
-                    <Navigate to="/" />
-                  )
-                }
-              />
-            </Routes>
-          )}
-        </div>
-      </BrowserRouter>
-    </LoadScript>
+            {/* Calendar page - requires login */}
+            <Route
+              path="/calendar"
+              element={
+                isLoggin ? (
+                  <Calendar
+                    isLoggin={isLoggin}
+                    setIsLoggin={setUserEmail}
+                    userEmail={userEmail}
+                  />
+                ) : (
+                  // Redirect to login if not logged in
+                  <Navigate to="/" />
+                )
+              }
+            />
+          </Routes>
+        )}
+      </div>
+    </BrowserRouter>
   );
 }
 

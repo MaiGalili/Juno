@@ -18,7 +18,7 @@ exports.getUserLocationById = async (email, locationId) => {
   // Enforce numeric types for lat/lng; keep field names stable for consumers
   return {
     location_name: r.location_name,
-    lat: Number(r.lat),
-    lng: Number(r.lng),
+    lat: r.lat == null ? null : Number(r.lat),
+    lng: r.lng == null ? null : Number(r.lng),
   };
 };

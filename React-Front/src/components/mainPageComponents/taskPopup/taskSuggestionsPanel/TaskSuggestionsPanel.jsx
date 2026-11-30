@@ -251,6 +251,7 @@ export default function TaskSuggestionsPanel({
             >
               <div className={styles.itemMain}>
                 <div className={styles.itemWhen}>{formatLabel(s)}</div>
+                {s.travelNote && <small>{s.travelNote}</small>}
               </div>
               <button
                 type="button"

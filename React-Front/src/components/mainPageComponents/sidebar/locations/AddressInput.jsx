@@ -1,74 +1,140 @@
-// components/mainPageComponents/sidebar/locations/AddressInput.jsx
-import React, { useState, useRef } from "react";
-import { StandaloneSearchBox } from "@react-google-maps/api";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { useJsApiLoader } from "@react-google-maps/api";
 
-export default function AddressInput({
-  value,
-  onChange,
-  onSelectCoords,
-  placeholder = "Enter an address",
-}) {
-  const searchBoxRef = useRef(null);
-  const [inputValue, setInputValue] = useState(value || "");
-  const [isValid, setIsValid] = useState(true);
+const libraries = ["places"];
+const apiKey = process.env.REACT_APP_GOOGLE_MAPS_API_KEY;
 
-  // Called when user selects a suggestion from Google
-  const handlePlacesChanged = () => {
-    const places = searchBoxRef.current.getPlaces();
-    if (places.length > 0) {
-      const address = places[0].formatted_address || places[0].name;
-      setInputValue(address);
-      onChange(address);
+function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an address", places, loadError }) {
+  const listId = useId();
+  const session = useRef(null);
+  const revision = useRef(0);
+  const [query, setQuery] = useState("");
+  const [options, setOptions] = useState([]);
+  const [active, setActive] = useState(-1);
+  const [unavailable, setUnavailable] = useState(false);
 
-      if (onSelectCoords && places[0].geometry?.location) {
-        onSelectCoords({
-          lat: places[0].geometry.location.lat(),
-          lng: places[0].geometry.location.lng(),
+  function dismiss() {
+    revision.current++;
+    setOptions([]);
+    setActive(-1);
+    setQuery("");
+  }
+
+  useEffect(() => () => { revision.current++; }, []);
+
+  useEffect(() => {
+    if (!places || unavailable || query !== value || query.trim().length < 3) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        session.current ??= new places.AutocompleteSessionToken();
+        const { suggestions } = await places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+          input: query.trim(),
+          sessionToken: session.current,
         });
+        if (current) setOptions(suggestions.map(item => item.placePrediction).filter(Boolean));
+      } catch {
+        if (current) setUnavailable(true);
       }
+    }, 350);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query, value, places, unavailable]);
 
-      setIsValid(true);
-    } else {
-      console.warn("No place selected");
-      setIsValid(false);
+  async function select(prediction) {
+    dismiss();
+    const selected = revision.current;
+    onChange(prediction.text.toString());
+    onSelectCoords?.({ lat: null, lng: null });
+    session.current = null;
+    try {
+      const place = prediction.toPlace();
+      await place.fetchFields({ fields: ["formattedAddress", "location"] });
+      if (selected !== revision.current) return;
+      onChange(place.formattedAddress || prediction.text.toString());
+      if (place.location) onSelectCoords?.(place.location.toJSON());
+    } catch {
+      if (selected === revision.current) setUnavailable(true);
     }
-  };
+  }
 
-  // Called on free-typing; clears coords until a real place is chosen
-  const handleChange = (e) => {
-    setInputValue(e.target.value);
-    onChange(e.target.value);
-    setIsValid(false);
-    if (onSelectCoords) {
-      onSelectCoords({ lat: null, lng: null });
+  function handleKey(event) {
+    if (!options.length) return;
+    switch (event.key) {
+      case "ArrowDown":
+        setActive((active + 1) % options.length);
+        break;
+      case "ArrowUp":
+        setActive(active <= 0 ? options.length - 1 : active - 1);
+        break;
+      case "Enter":
+        if (active < 0) return;
+        select(options[active]);
+        break;
+      case "Escape":
+        dismiss();
+        break;
+      default:
+        return;
     }
-  };
+    event.preventDefault();
+  }
 
   return (
-    <div style={{ width: "100%" }}>
-      <StandaloneSearchBox
-        onLoad={(ref) => (searchBoxRef.current = ref)}
-        onPlacesChanged={handlePlacesChanged}
-      >
-        <input
-          type="text"
-          value={inputValue}
-          onChange={handleChange}
-          placeholder={placeholder}
-          style={{
-            width: "100%",
-            padding: "10px",
-            direction: "rtl",
-            border: isValid ? "1px solid #ccc" : "1px solid red",
-            borderRadius: "5px",
-          }}
-        />
-      </StandaloneSearchBox>
-      {!isValid && (
-        <p style={{ color: "red", fontSize: "0.85em", marginTop: "5px" }}>
-          Please select a valid address
-        </p>
-      )}
+    <div>
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Address"
+        aria-autocomplete="list"
+        aria-expanded={options.length > 0}
+        aria-controls={listId}
+        aria-activedescendant={active >= 0 ? listId + "-" + active : undefined}
+        autoComplete="off"
+        dir="auto"
+        value={value || ""}
+        placeholder={placeholder}
+        onChange={event => {
+          const text = event.target.value;
+          dismiss();
+          setQuery(text);
+          onChange(text);
+          onSelectCoords?.({ lat: null, lng: null });
+        }}
+        onBlur={() => {
+          setOptions([]);
+          setQuery("");
+          setActive(-1);
+          session.current = null;
+        }}
+        onKeyDown={handleKey}
+        style={{ width: "100%", padding: "10px", boxSizing: "border-box" }}
+      />
+      <ul id={listId} role="listbox" aria-label="Address suggestions" hidden={!options.length}
+        style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {options.map((prediction, index) => (
+          <li key={prediction.placeId} id={listId + "-" + index} role="option"
+            aria-selected={index === active} dir="auto"
+            style={{ padding: "6px 10px", cursor: "pointer", background: index === active ? "#eee" : "white" }}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => select(prediction)}>
+            {prediction.text.toString()}
+          </li>
+        ))}
+      </ul>
+      {options.length > 0 && <small translate="no">Google Maps</small>}
+      {(unavailable || loadError) && <small role="status">Suggestions unavailable. You can still enter an address.</small>}
     </div>
   );
+}
+
+function ConnectedAddressField(props) {
+  const { isLoaded, loadError } = useJsApiLoader({ googleMapsApiKey: apiKey, libraries });
+  return <AddressField {...props} places={isLoaded ? window.google?.maps?.places : null} loadError={loadError} />;
+}
+
+export default function AddressInput(props) {
+  return apiKey ? <ConnectedAddressField {...props} /> : <AddressField {...props} />;
 }

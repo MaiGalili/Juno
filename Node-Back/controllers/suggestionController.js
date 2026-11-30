@@ -2,51 +2,13 @@
 const taskRepo = require("../repositories/taskRepo");
 const userRepo = require("../repositories/userRepo");
 const locationRepo = require("../repositories/locationRepo");
-const { distanceMatrixMinutes } = require("../services/googleDistanceService");
+const { travelLeg } = require("../services/googleDistanceService");
 
-// Helpers
-// Fallback travel time using a crude Haversine distance + average speed by mode
-function haversineMinutes(from, to, mode = "driving") {
-  if (!from || !to || from.lat == null || to.lat == null) return 0;
-  const kmhByMode = { driving: 35, walking: 5, bicycling: 15, transit: 25 };
-  const kmh = kmhByMode[mode] ?? 30;
-  const R = 6371,
-    toRad = (x) => (x * Math.PI) / 180;
-  const dLat = toRad(to.lat - from.lat),
-    dLon = toRad(to.lng - from.lng);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(from.lat)) *
-      Math.cos(toRad(to.lat)) *
-      Math.sin(dLon / 2) ** 2;
-  const d = 2 * R * Math.asin(Math.sqrt(a));
-  return Math.ceil((d / kmh) * 60);
-}
-
-// Try Google Distance Matrix (via distanceMatrixMinutes); on failure, fallback to Haversine
 async function travelMinutesWithSource(from, to, mode, departSec) {
-  if (
-    !from ||
-    !to ||
-    from.lat == null ||
-    from.lng == null ||
-    to.lat == null ||
-    to.lng == null
-  ) {
-    return { mins: 0, source: "none" };
-  }
-  try {
-    const g = await distanceMatrixMinutes(
-      { lat: Number(from.lat), lng: Number(from.lng) },
-      { lat: Number(to.lat), lng: Number(to.lng) },
-      mode,
-      departSec
-    );
-    if (Number.isFinite(g)) return { mins: g, source: "gmaps" };
-  } catch (e) {
-    console.warn("distanceMatrixMinutes error:", e?.message || e);
-  }
-  return { mins: haversineMinutes(from, to, mode), source: "fallback" };
+  if (!from || !to) return { mins: 0, source: "location unspecified" };
+  const leg = await travelLeg(from, to, mode, departSec);
+  if (leg.status === "UNKNOWN") return { mins: null, source: "unknown" };
+  return { mins: Math.ceil(leg.duration_seconds / 60), source: leg.status === "ESTIMATED" ? "estimated" : "route" };
 }
 
 // Compute free slots (with travel) between two locations
@@ -66,79 +28,38 @@ async function buildFreeWithTravelAsync(
   const res = [];
   // Frame the day start and end with synthetic zero-length intervals
   const guards = [
-    { start: dayStartMin, end: dayStartMin, loc: defaultStartLoc || null },
+    { end: dayStartMin, loc: defaultStartLoc },
     ...busyWithLoc,
-    { start: dayEndMin, end: dayEndMin, loc: null },
+    { start: dayEndMin, loc: null },
   ];
 
   for (let i = 0; i < guards.length - 1; i++) {
-    const A = guards[i],
-      B = guards[i + 1];
-    const locA = A.loc || defaultStartLoc || null;
-    const locB = B.loc || defaultStartLoc || null;
+    const previous = guards[i];
+    const next = guards[i + 1];
+    const departure = Math.max(previous.end, dayStartMin);
+    const deadline = Math.min(next.start, dayEndMin);
+    if (deadline - departure < neededMin + 2 * bufferMin) continue;
 
-    //Hypothetical departure if task ends right at buffer before B
-    const departToB_ifTaskAtEnd = dateEpochSec + (B.start - bufferMin) * 60;
-
-    let tFromA = 0,
-      tToB = 0,
-      earliest,
-      latestFinish;
-    let src1 = "",
-      src2 = "";
-
-    if (candidateLoc) {
-      // Travel A -> candidateLoc at time just after A
-      const departA = dateEpochSec + A.end * 60;
-      const r1 = await travelMinutesWithSource(
-        locA,
-        candidateLoc,
-        travelMode,
-        departA
-      );
-      tFromA = r1.mins;
-      src1 = r1.source;
-
-      // Travel candidateLoc ->B just in time to arrive before B (latest feasible start)
-      const latestStart = B.start - bufferMin - neededMin;
-      const arriveToBTime = dateEpochSec + (latestStart + neededMin) * 60;
-      const r2 = await travelMinutesWithSource(
-        candidateLoc,
-        locB,
-        travelMode,
-        arriveToBTime
-      );
-      tToB = r2.mins;
-      src2 = r2.source;
-
-      earliest = A.end + tFromA + bufferMin;
-      latestFinish = B.start - bufferMin - tToB;
-    } else {
-      // No specific candidate location: only ensure we can reach B after placing task near the gap end
-      const rAB = await travelMinutesWithSource(
-        locA,
-        locB,
-        travelMode,
-        departToB_ifTaskAtEnd
-      );
-      tToB = rAB.mins;
-      src2 = rAB.source;
-      earliest = A.end + bufferMin;
-      latestFinish = B.start - bufferMin - tToB;
-    }
-
-    // Gap too short
-    if (latestFinish - earliest < neededMin) continue;
-
-    // Add candidate slots every `stepMin` minutes (e.g., every 15m)
-    let s = Math.ceil(earliest / stepMin) * stepMin;
+    const incoming = candidateLoc
+      ? await travelMinutesWithSource(previous.loc, candidateLoc, travelMode, dateEpochSec + departure * 60)
+      : { mins: 0, source: "location unspecified" };
+    if (incoming.mins === null) continue;
+    const earliest = departure + incoming.mins + bufferMin;
     let count = 0;
-    for (; s + neededMin <= latestFinish; s += stepMin) {
-      res.push({
-        start: s,
-        end: s + neededMin,
-        meta: `+${tFromA}m / +${tToB}m [${src1 || "-"},${src2 || "-"}]`,
-      });
+    for (let start = Math.ceil(earliest / stepMin) * stepMin;
+      start + neededMin + bufferMin <= deadline; start += stepMin) {
+      const end = start + neededMin;
+      const outgoing = i === guards.length - 2
+        ? { mins: 0, source: "no next task" }
+        : await travelMinutesWithSource(candidateLoc || previous.loc, next.entryLoc,
+            travelMode, dateEpochSec + end * 60);
+      if (outgoing.mins === null || end + outgoing.mins + bufferMin > deadline) continue;
+      const sources = [incoming.source, outgoing.source];
+      const notes = [`Travel before: ${incoming.mins} min. After: ${outgoing.mins} min.`];
+      if (sources.includes("estimated")) notes.push("Includes estimated travel.");
+      if (sources.includes("location unspecified")) notes.push("Missing location: unmeasured travel is excluded.");
+      res.push({ start, end, travelNote: notes.join(" "),
+        meta: `+${incoming.mins}m / +${outgoing.mins}m [${sources.join(",")}]` });
       if (++count >= maxPerGap) break;
     }
   }
@@ -342,12 +263,13 @@ exports.getSuggestions = async (req, res) => {
       const merged = [];
       for (const iv of arr) {
         if (!merged.length || iv.start > merged[merged.length - 1].end) {
-          merged.push({ ...iv });
+          merged.push({ ...iv, entryLoc: iv.loc });
         } else {
-          merged[merged.length - 1].end = Math.max(
-            merged[merged.length - 1].end,
-            iv.end
-          );
+          const lastBusy = merged[merged.length - 1];
+          if (iv.end >= lastBusy.end) {
+            lastBusy.end = iv.end;
+            lastBusy.loc = iv.loc;
+          }
         }
       }
       busyByDay.set(dStr, merged);
@@ -434,6 +356,7 @@ exports.getSuggestions = async (req, res) => {
             endDate: dateStr,
             startTime: toHHMM(f.start),
             endTime: toHHMM(f.end),
+            travelNote: f.travelNote,
             meta: f.meta, // "+<fromA>m / +<toB>m [src1,src2]"
           });
           if (results.length >= offset + limit) break;
