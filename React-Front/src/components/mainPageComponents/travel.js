@@ -19,22 +19,7 @@ export function getTaskLocation(task, locMap) {
     };
   }
 
-  // 2) favorite from the JOIN 
-  const joined = raw.raw || raw;
-  const rawLat =
-    joined.location_latitude ?? joined.loc_latitude ?? joined.latitude ?? null;
-  const rawLng =
-    joined.location_longitude ?? joined.loc_longitude ?? joined.longitude ?? null;
-  const rawName = joined.location_name || joined.location_address;
-  if (rawLat != null && rawLng != null) {
-    return {
-      name: rawName || "Location",
-      lat: Number(rawLat),
-      lng: Number(rawLng),
-    };
-  }
-
-  // 3) fallback by location_id via userLocations map
+  // Prefer the latest saved coordinates after an address edit.
   const locId = task?.location_id ?? raw?.location_id ?? null; 
   if (locId != null && locMap) {
     const loc = locMap.get(String(locId));
@@ -50,7 +35,22 @@ export function getTaskLocation(task, locMap) {
     }
   }
 
-  return { name: "", lat: null, lng: null };
+  // Older task responses may only include a joined location.
+  const joined = raw.raw || raw;
+  const rawLat =
+    joined.location_latitude ?? joined.loc_latitude ?? joined.latitude ?? null;
+  const rawLng =
+    joined.location_longitude ?? joined.loc_longitude ?? joined.longitude ?? null;
+  const rawName = joined.location_name || joined.location_address;
+  if (rawLat != null && rawLng != null) {
+    return {
+      name: rawName || "Location",
+      lat: Number(rawLat),
+      lng: Number(rawLng),
+    };
+  }
+
+  return { name: customAddr || (locId != null ? "Location" : ""), lat: null, lng: null };
 }
 
 export function buildTravelLegs(tasks, locMap, defaultLocationId, defaultBuffer) {
@@ -74,11 +74,12 @@ export function buildTravelLegs(tasks, locMap, defaultLocationId, defaultBuffer)
   for (const [, list] of byDay) {
     list.sort((a, b) => a.start - b.start);
 
+    let origin = getTaskLocation({ location_id: defaultLocationId }, locMap);
     for (let i = 0; i < list.length; i++) {
-      if (!i && defaultLocationId == null) continue;
-      const A = i ? getTaskLocation(list[i - 1], locMap) : getTaskLocation({ location_id: defaultLocationId }, locMap);
       const B = getTaskLocation(list[i], locMap);
-
+      if (!B.name && B.lat == null) continue; // An anywhere task does not move the user.
+      const A = origin;
+      origin = B;
       if (A.lat != null && B.lat != null && A.lat === B.lat && A.lng === B.lng) continue;
 
       const task = list[i];

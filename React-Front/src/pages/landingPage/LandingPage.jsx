@@ -1,6 +1,5 @@
 //LandingPage.jsx
 import styles from "./landingPage.module.css";
-import { useState } from "react";
 
 // Components
 import Hero from "../../components/landingPageComponents/hero/Hero.jsx";

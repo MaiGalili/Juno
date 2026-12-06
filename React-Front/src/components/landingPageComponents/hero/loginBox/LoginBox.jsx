@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 export default function LoginBox({ onSwitch, setIsLoggin }) {
   //State for form inputs
   const navigate = useNavigate();
+  const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -74,9 +75,9 @@ export default function LoginBox({ onSwitch, setIsLoggin }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           className={styles.input}
-          placeholder="Email"
+          aria-label="Email" placeholder="Email"
         />
-        {errors.email && <p className={styles.error}>{errors.email}</p>}
+        {errors.email && <p role="alert" className={styles.error}>{errors.email}</p>}
       </div>
 
       {/* Password input field */}
@@ -86,15 +87,16 @@ export default function LoginBox({ onSwitch, setIsLoggin }) {
         }`}
       >
         <input
-          type="password"
+          type={visible ? "text" : "password"}
           name="password"
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className={styles.input}
-          placeholder="Password"
+          aria-label="Password" placeholder="Password"
         />
-        {errors.password && <p className={styles.error}>{errors.password}</p>}
+        <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "Hide password" : "Show password"}</button>
+        {errors.password && <p role="alert" className={styles.error}>{errors.password}</p>}
       </div>
 
       {/* Submit and switch-to-signup buttons */}
@@ -112,16 +114,16 @@ export default function LoginBox({ onSwitch, setIsLoggin }) {
       </div>
 
       {/* Server-level error message */}
-      {errors.server && <p className={styles.error}>{errors.server}</p>}
+      {errors.server && <p role="alert" className={styles.error}>{errors.server}</p>}
 
       {/* Switch to forgot password form */}
-      <div
+      <button type="button"
         className={styles.forgotPassword}
         onClick={() => onSwitch("forgot")}
         style={{ cursor: "pointer" }}
       >
         Forgot Password
-      </div>
+      </button>
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import ModalFrame from "../../ModalFrame.jsx";
 //components/mainPageComponents/taskPopup/TaskPopup.jsx
 import React, { useState, useEffect } from "react";
 import styles from "./taskPopup.module.css";
@@ -39,6 +40,7 @@ export default function TaskPopup({
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [duration, setDuration] = useState("");
+  const [durationDraft, setDurationDraft] = useState(null);
   const [note, setNote] = useState("");
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [dueDate, setDueDate] = useState("");
@@ -69,13 +71,6 @@ export default function TaskPopup({
     task.task_repeat !== "none"
   );
 
-  //DEBUG
-  useEffect(() => {
-    if (task) {
-      console.log("task", task);
-      console.log("dueDate:", dueDate, "dueTime:", dueTime);
-    }
-  }, [task, dueDate, dueTime]);
 
   // Keep location inputs mutually exclusive: favorite OR custom
   useEffect(() => {
@@ -224,12 +219,19 @@ export default function TaskPopup({
       setDuration(mins >= 0 ? fromMinutes(mins) : "");
     }
     if (startTime && duration && !endTime) {
-      const endMins = toTime(startTime) + toTime(duration);
-      setEndTime(fromMinutes(endMins));
+      if (startDate) {
+        const end = new Date(+new Date(startDate + "T" + startTime) + toTime(duration) * 60000);
+        setEndDate(toInputDateString(end));
+        setEndTime(fromMinutes(end.getHours() * 60 + end.getMinutes()));
+      } else setEndTime(fromMinutes((toTime(startTime) + toTime(duration)) % 1440));
     }
     if (endTime && duration && !startTime) {
       const startMins = toTime(endTime) - toTime(duration);
-      if (startMins >= 0) setStartTime(fromMinutes(startMins));
+      if (endDate || startDate) {
+        const start = new Date(+new Date((endDate || startDate) + "T" + endTime) - toTime(duration) * 60000);
+        setStartDate(toInputDateString(start));
+        setStartTime(fromMinutes(start.getHours() * 60 + start.getMinutes()));
+      } else if (startMins >= 0) setStartTime(fromMinutes(startMins));
     }
   }, [
     allDay,
@@ -326,6 +328,8 @@ export default function TaskPopup({
 
   // Validation
   const validate = () => {
+    if (durationDraft !== null && !/^\d{1,3}:[0-5]\d$/.test(durationDraft)) return "Enter duration in hours and minutes (HH:MM).";
+    if (!allDay && duration && toTime(duration) === 0) return "Duration must be greater than zero.";
     if (!startDate && !dueDate) return "Please select a date or due date.";
     if (startDate && endDate && (endDate < startDate || (!allDay && startTime && endTime && !duration)))
       return "The end must be on or after the start.";
@@ -368,8 +372,8 @@ export default function TaskPopup({
   // ACTIONS
   //Show confirmation modal for delete
   const handleDelete = () => {
-    console.log("task in popup", task);
-    console.log("isRepeatingTask?", isRepeatingTask);
+
+
 
     if (!task?.task_id) return;
     if (isRepeatingTask) {
@@ -698,7 +702,7 @@ export default function TaskPopup({
       });
 
       const result = await res.json();
-      console.log(result);
+
 
       if (result.success) {
         onSave?.(result);
@@ -736,6 +740,7 @@ export default function TaskPopup({
   };
 
   return (
+    <ModalFrame label={isEdit ? "Edit task" : "Create task"} onClose={onClose}>
     <div className={styles.popupWrapper} lang={UI_LOCALE}>
       <div className={styles.popup}>
         <h2>{isEdit ? "Edit Task" : "Create Task"}</h2>
@@ -810,12 +815,16 @@ export default function TaskPopup({
               ) : <label>
                 Duration:
                 <input
-                  type={startDate && startTime && endTime ? "text" : "time"}
-                  readOnly={Boolean(startDate && startTime && endTime)}
-                  step="60"
-                  value={duration}
-                  placeholder="--:--"
-                  onChange={(e) => setDuration(e.target.value)}
+                  type="text"
+                  value={durationDraft ?? duration}
+                  placeholder="HH:MM"
+                  onChange={(e) => setDurationDraft(e.target.value)}
+                  onBlur={() => {
+                    if (durationDraft === null || !/^\d{1,3}:[0-5]\d$/.test(durationDraft)) return;
+                    setDuration(fromMinutes(toTime(durationDraft)));
+                    if (startTime) setEndTime("");
+                    setDurationDraft(null);
+                  }}
                 />
               </label>}
 
@@ -977,7 +986,7 @@ export default function TaskPopup({
                 />
               )}
 
-              {error && <p className={styles.error}>{error}</p>}
+              {error && <p role="alert" className={styles.error}>{error}</p>}
 
               <div className={styles.buttons}>
                 <button type="button" onClick={onClose}>
@@ -1018,7 +1027,7 @@ export default function TaskPopup({
         )}
         {statusMessage && (
           <div
-            className={`${styles.statusBox} ${
+            role="status" className={`${styles.statusBox} ${
               statusType === "success" ? styles.success : styles.error
             }`}
           >
@@ -1045,5 +1054,6 @@ export default function TaskPopup({
         taskTitle={title}
       />
     </div>
+    </ModalFrame>
   );
 }

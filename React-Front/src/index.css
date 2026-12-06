@@ -188,3 +188,10 @@ a {
 .pac-container {
   z-index: 10000 !important;
 }
+
+:focus-visible { outline: 3px solid #305aa5; outline-offset: 2px; }
+
+.juno-dialog { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+
+body { font-family: "Segoe UI", Arial, sans-serif; }
+button, input, textarea, select { font-family: inherit; }

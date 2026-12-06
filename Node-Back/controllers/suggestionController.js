@@ -4,9 +4,9 @@ const userRepo = require("../repositories/userRepo");
 const locationRepo = require("../repositories/locationRepo");
 const { travelLeg } = require("../services/googleDistanceService");
 
-async function travelMinutesWithSource(from, to, mode, departSec) {
-  if (!from || !to) return { mins: 0, source: "location unspecified" };
-  const leg = await travelLeg(from, to, mode, departSec);
+async function travelMinutesWithSource(from, to, mode, arrivalSec) {
+  if (!from || !to) return { mins: null, source: "location unspecified" };
+  const leg = await travelLeg(from, to, mode, undefined, arrivalSec);
   if (leg.status === "UNKNOWN") return { mins: null, source: "unknown" };
   return { mins: Math.ceil(leg.duration_seconds / 60), source: leg.status === "ESTIMATED" ? "estimated" : "route" };
 }
@@ -33,27 +33,34 @@ async function buildFreeWithTravelAsync(
     { start: dayEndMin, loc: null },
   ];
 
+  let origin = defaultStartLoc;
   for (let i = 0; i < guards.length - 1; i++) {
     const previous = guards[i];
+    if (previous.loc) origin = previous.loc;
     const next = guards[i + 1];
     const departure = Math.max(previous.end, dayStartMin);
-    const deadline = Math.min(next.start, dayEndMin);
-    if (deadline - departure < neededMin + 2 * bufferMin) continue;
+    const deadline = Math.min(next.start - (next.buffer || 0), dayEndMin);
+    if (deadline - departure < neededMin + bufferMin) continue;
 
-    const incoming = candidateLoc
-      ? await travelMinutesWithSource(previous.loc, candidateLoc, travelMode, dateEpochSec + departure * 60)
-      : { mins: 0, source: "location unspecified" };
-    if (incoming.mins === null) continue;
-    const earliest = departure + incoming.mins + bufferMin;
+    // An intervening phone call occupies time but preserves the person's location.
+    const nextIndex = guards.findIndex((item, index) => index > i && item.entryLoc);
+    const destination = guards[nextIndex];
+    const arrival = destination && destination.start - (destination.buffer || 0);
+    const outgoing = destination
+      ? await travelMinutesWithSource(candidateLoc || origin, destination.entryLoc, travelMode, dateEpochSec + arrival * 60)
+      : { mins: 0, source: "no next task" };
+    if (outgoing.mins === null) continue;
+    const leaveBy = destination ? arrival - outgoing.mins : dayEndMin;
+    if (nextIndex > i + 1 && guards[nextIndex - 1].end > leaveBy) continue;
+    const earliest = departure + bufferMin;
     let count = 0;
     for (let start = Math.ceil(earliest / stepMin) * stepMin;
-      start + neededMin + bufferMin <= deadline; start += stepMin) {
+      start + neededMin <= Math.min(deadline, leaveBy); start += stepMin) {
       const end = start + neededMin;
-      const outgoing = i === guards.length - 2
-        ? { mins: 0, source: "no next task" }
-        : await travelMinutesWithSource(candidateLoc || previous.loc, next.entryLoc,
-            travelMode, dateEpochSec + end * 60);
-      if (outgoing.mins === null || end + outgoing.mins + bufferMin > deadline) continue;
+      const incoming = candidateLoc
+        ? await travelMinutesWithSource(origin, candidateLoc, travelMode, dateEpochSec + (start - bufferMin) * 60)
+        : { mins: 0, source: "anywhere" };
+      if (incoming.mins === null || start - bufferMin - incoming.mins < departure) continue;
       const sources = [incoming.source, outgoing.source];
       const notes = [`Travel before: ${incoming.mins} min. After: ${outgoing.mins} min.`];
       if (sources.includes("estimated")) notes.push("Includes estimated travel.");
@@ -127,6 +134,7 @@ exports.getSuggestions = async (req, res) => {
       customLat,
       customLng,
       customCoords,
+      customAddress,
       nowYMD,
       nowMinOfDay,
       offset = 0,
@@ -228,8 +236,8 @@ exports.getSuggestions = async (req, res) => {
       if (t.task_all_day === 1) continue;
       const first = toYMD(t.task_start_date);
       const last = toYMD(t.task_end_date) || first;
-      // Pick location
-      let loc = null;
+      // A typed address without coordinates still requires a trip.
+      let loc = t.location_id || t.custom_location_address ? { lat: null, lng: null } : null;
       if (
         t.custom_location_latitude != null &&
         t.custom_location_longitude != null
@@ -253,7 +261,7 @@ exports.getSuggestions = async (req, res) => {
         const end = t.task_all_day || key !== last ? 1440 : parseHHMM(t.task_end_time);
         if (end <= start) continue;
         if (!busyByDay.has(key)) busyByDay.set(key, []);
-        busyByDay.get(key).push({ start, end, loc });
+        busyByDay.get(key).push({ start, end, loc, buffer: parseHHMM(t.task_buffertime ?? user.defult_buffer) });
       }
     }
 
@@ -268,7 +276,7 @@ exports.getSuggestions = async (req, res) => {
           const lastBusy = merged[merged.length - 1];
           if (iv.end >= lastBusy.end) {
             lastBusy.end = iv.end;
-            lastBusy.loc = iv.loc;
+            lastBusy.loc = iv.loc || lastBusy.loc;
           }
         }
       }
@@ -289,6 +297,10 @@ exports.getSuggestions = async (req, res) => {
       if (loc && loc.lat != null && loc.lng != null) {
         candidateLoc = { lat: Number(loc.lat), lng: Number(loc.lng) };
       }
+    }
+
+    if (!candidateLoc && (locationId || customAddress?.trim())) {
+      return res.status(422).json({ success: false, message: "Select an address suggestion to calculate travel time." });
     }
 
     // Iterate through dates in window and collect suggestions

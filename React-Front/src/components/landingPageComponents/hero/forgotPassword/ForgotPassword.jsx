@@ -7,7 +7,6 @@ export default function ForgotPassword({ onSwitch }) {
   const [step, setStep] = useState(1);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [realCode, setRealCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -19,16 +18,15 @@ export default function ForgotPassword({ onSwitch }) {
     setMessage({ error: "", successMessage: "" });
     try {
       const res = await fetch("http://localhost:8801/api/auth/sendResetCode", {
-        method: "POST",
+        method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
 
       const data = await res.json();
-      console.log("Response from server:", data);
+
 
       if (data.success) {
-        setRealCode(data.code); // Save the code sent by the server
         setStep(2); // Move to the next step
       } else {
         setMessage({
@@ -43,12 +41,19 @@ export default function ForgotPassword({ onSwitch }) {
   };
 
   //Step 2: Verify the code entered by the user
-  const handleVerifyCode = () => {
+  const handleVerifyCode = async () => {
     setMessage({ error: "", successMessage: "" });
-    if (code === realCode) {
-      setStep(3); // Code matches, move to next step: reset password
-    } else {
-      setMessage({ error: "Invalid code", successMessage: "" });
+    try {
+      const response = await fetch("http://localhost:8801/api/auth/verifyResetCode", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code }),
+      });
+      const data = await response.json();
+      if (data.success) setStep(3);
+      else setMessage({ error: data.message, successMessage: "" });
+    } catch {
+      setMessage({ error: "Could not verify the code. Try again.", successMessage: "" });
     }
   };
 
@@ -56,6 +61,9 @@ export default function ForgotPassword({ onSwitch }) {
   const handleResetPassword = async () => {
     setMessage({ error: "", successMessage: "" });
 
+    if (password.length < 8 || password.length > 20 || !/[a-z]/i.test(password) || !/\d/.test(password)) {
+      return setMessage({ error: "Use 8 to 20 characters including a letter and a number.", successMessage: "" });
+    }
     // Password match validation
     if (password !== confirmPassword) {
       return setMessage({
@@ -66,13 +74,13 @@ export default function ForgotPassword({ onSwitch }) {
 
     try {
       const res = await fetch("http://localhost:8801/api/auth/resetPassword", {
-        method: "PUT",
+        method: "PUT", credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
 
       const data = await res.json();
-      console.log("Reset response:", data);
+
 
       if (data.success) {
         setMessage({
@@ -94,12 +102,17 @@ export default function ForgotPassword({ onSwitch }) {
   };
 
   return (
-    <div className={styles.forgotPasswordBox}>
+    <form className={styles.forgotPasswordBox} onSubmit={event => {
+      event.preventDefault();
+      if (step === 1) handleSendCode();
+      else if (step === 2) handleVerifyCode();
+      else handleResetPassword();
+    }}>
       <h2 className={styles.title}>Reset Password</h2>
 
-      {message.error && <p className={styles.error}>{message.error}</p>}
+      {message.error && <p role="alert" className={styles.error}>{message.error}</p>}
       {message.successMessage && (
-        <p className={styles.successMessage}>{message.successMessage}</p>
+        <p role="status" className={styles.successMessage}>{message.successMessage}</p>
       )}
 
       {step === 1 && (
@@ -109,10 +122,10 @@ export default function ForgotPassword({ onSwitch }) {
               className={styles.inputEmail}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email"
+              aria-label="Email" placeholder="Email"
             />
           </div>
-          <button className={styles.sendCodeButton} onClick={handleSendCode}>
+          <button className={styles.sendCodeButton} type="submit">
             <span className={styles.labelText}>Send Code</span>
           </button>
         </>
@@ -122,13 +135,13 @@ export default function ForgotPassword({ onSwitch }) {
         <>
           <div className={styles.textField}>
             <input
-              value={code}
+              required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Enter Code Received In Mail"
+              aria-label="Enter Code Received In Mail" placeholder="Enter Code Received In Mail"
               className={styles.inputEmail}
             />
           </div>
-          <button className={styles.sendCodeButton} onClick={handleVerifyCode}>
+          <button className={styles.sendCodeButton} type="submit">
             <span className={styles.labelText}>Verify Code</span>
           </button>
         </>
@@ -138,34 +151,34 @@ export default function ForgotPassword({ onSwitch }) {
         <>
           <div className={styles.textField}>
             <input
-              type="password"
+              type="password" required autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="New Password"
+              aria-label="New Password" placeholder="New Password"
               className={styles.inputEmail}
             />
           </div>
           <div className={styles.textField}>
             <input
-              type="password"
+              type="password" required autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm Password"
+              aria-label="Confirm Password" placeholder="Confirm Password"
               className={styles.inputEmail}
             />
           </div>
           <button
             className={styles.sendCodeButton}
-            onClick={handleResetPassword}
+            type="submit"
           >
             <span className={styles.labelText}>Reset Password</span>
           </button>
         </>
       )}
 
-      <button className={styles.backButton} onClick={() => onSwitch("login")}>
+      <button type="button" className={styles.backButton} onClick={() => onSwitch("login")}>
         <span className={styles.labelText}>Back to Login</span>
       </button>
-    </div>
+    </form>
   );
 }

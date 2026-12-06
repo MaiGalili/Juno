@@ -98,16 +98,11 @@ export default function TaskSuggestionsPanel({
           }),
         });
 
-        if (!res.ok) {
-          if (res.status === 401) throw new Error("Unauthorized");
-          const msg = await res.text();
-          throw new Error(msg || "Request failed");
-        }
-
         const data = await res.json();
-        if (!data?.success) {
-          throw new Error(data?.message || "Failed to fetch suggestions");
+        if (!res.ok || !data?.success) {
+          throw new Error(data?.message || "Could not load scheduling suggestions.");
         }
+        if (abort.signal.aborted) return;
         setSuggestions(data.data || []);
       } catch (e) {
         if (e.name !== "AbortError") {
@@ -115,7 +110,7 @@ export default function TaskSuggestionsPanel({
           setSuggestions([]);
         }
       } finally {
-        setLoading(false);
+        if (!abort.signal.aborted) setLoading(false);
       }
     };
 

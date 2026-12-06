@@ -50,6 +50,7 @@ export default function Locations({ userLocations = [], fetchLocations }) {
         // reset the form
         setNewLocationName("");
         setNewLocationAddress("");
+        setNewLocationCoords({ lat: null, lng: null });
         setNewLocationIcon("📍");
       } else {
         alert(data.message);
@@ -93,7 +94,21 @@ export default function Locations({ userLocations = [], fetchLocations }) {
   };
 
   // Close modal after a successful save from EditLocationModal and refresh
-  const handleLocationUpdate = () => {
+  const handleLocationUpdate = async (location) => {
+    const response = await fetch("http://localhost:8801/api/locations/update-location", {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        location_id: location.location_id, new_name: location.location_name.trim(),
+        new_icon: location.icon,
+        latitude: location.coordinates?.lat, longitude: location.coordinates?.lng,
+        new_address: location.location_address !== editingLocation.location_address
+          ? location.location_address.trim() : undefined,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || "Could not update location.");
+
     setShowModal(false);
     setEditingLocation(null);
     fetchLocations();
@@ -219,7 +234,7 @@ export default function Locations({ userLocations = [], fetchLocations }) {
 
       {/* Edit modal: opened by handleEdit; closes on onClose or after onSave */}
       {showModal && editingLocation && (
-        <EditLocationModal
+        <EditLocationModal isOpen={showModal}
           location={editingLocation}
           onClose={() => {
             setShowModal(false);

@@ -1,5 +1,5 @@
 //components/mainPageComponents/sidebar/categories/Categories.jsx
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import SingleCategory from "./singleCategory/SingleCategory";
 import styles from "./categories.module.css";
 
@@ -11,13 +11,14 @@ export default function Categories({
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryColor, setNewCategoryColor] = useState("#dddddd");
 
+  const [error, setError] = useState("");
   const handleAdd = async () => {
+    setError("");
     const trimmed = newCategoryName.trim();
     if (
       !trimmed ||
       userCategories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())
-    )
-      return;
+    ) return setError(trimmed ? "Category name already exists." : "Enter a category name.");
 
     const newCategory = {
       category_name: trimmed,
@@ -25,32 +26,36 @@ export default function Categories({
     };
 
     try {
-      await fetch("http://localhost:8801/api/categories", {
+      const response = await fetch("http://localhost:8801/api/categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify(newCategory),
       });
 
+      if (!response.ok) throw new Error((await response.json()).message || "Could not save category changes.");
+      setError("");
       await fetchCategories();
 
       setNewCategoryName("");
       setNewCategoryColor("#dddddd");
     } catch (err) {
-      console.error("Error adding category:", err);
+      setError(err.message);
     }
   };
 
   const handleDelete = async (categoryId) => {
     try {
-      await fetch(`http://localhost:8801/api/categories/${categoryId}`, {
+      const response = await fetch(`http://localhost:8801/api/categories/${categoryId}`, {
         method: "DELETE",
         credentials: "include",
       });
 
+      if (!response.ok) throw new Error((await response.json()).message || "Could not save category changes.");
+      setError("");
       await fetchCategories();
     } catch (err) {
-      console.error("Error deleting category:", err);
+      setError(err.message);
     }
   };
 
@@ -71,7 +76,7 @@ export default function Categories({
 
 
     try {
-      await fetch("http://localhost:8801/api/categories", {
+      const response = await fetch("http://localhost:8801/api/categories", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -83,6 +88,8 @@ export default function Categories({
         }),
       });
 
+      if (!response.ok) throw new Error((await response.json()).message || "Could not save category changes.");
+      setError("");
       await fetchCategories();
     } catch (err) {
       console.error("Error editing category:", err);
@@ -95,7 +102,7 @@ export default function Categories({
     if (!current) return;
 
     try {
-      await fetch("http://localhost:8801/api/categories", {
+      const response = await fetch("http://localhost:8801/api/categories", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -107,9 +114,11 @@ export default function Categories({
         }),
       });
 
+      if (!response.ok) throw new Error((await response.json()).message || "Could not save category changes.");
+      setError("");
       await fetchCategories();
     } catch (err) {
-      console.error("Error changing category color:", err);
+      setError(err.message);
     }
   };
 
@@ -129,15 +138,16 @@ export default function Categories({
         ))}
       </ul>
 
+      {error && <p role="alert">{error}</p>}
       <div className={styles.addForm}>
         <input
           type="text"
-          placeholder="Add new category"
+          aria-label="New category name" placeholder="Add new category"
           value={newCategoryName}
           onChange={(e) => setNewCategoryName(e.target.value)}
         />
         <input
-          type="color"
+          aria-label="New category color" type="color"
           value={newCategoryColor}
           onChange={(e) => setNewCategoryColor(e.target.value)}
         />

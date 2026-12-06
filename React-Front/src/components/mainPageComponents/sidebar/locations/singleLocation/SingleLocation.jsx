@@ -19,13 +19,13 @@ export default function SingleLocation({
   const toggleMenu = () => setShowMenu((prev) => !prev);
 
   return (
-    <li className={styles.labelItem} style={{ backgroundColor: color }}>
+    <li className={styles.locationItem} style={{ borderInlineStart: "6px solid " + color }}>
       {/* Display the location icon and name */}
       <span className={styles.name}>
         {icon} {name}
       </span>
       {/* Button to toggle the dropdown menu (three-dot icon) */}
-      <button className={styles.menuButton} onClick={toggleMenu}>
+      <button aria-label={`Options for ${name}`} aria-expanded={showMenu} className={styles.menuButton} onClick={toggleMenu}>
         ⋮
       </button>
 
@@ -77,7 +77,7 @@ export default function SingleLocation({
               onDelete(id);
             }}
           >
-            Remove label
+            Delete location
           </button>
         </div>
       )}

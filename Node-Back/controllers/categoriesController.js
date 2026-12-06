@@ -74,7 +74,7 @@ async function deleteCategory(req, res) {
   try {
     await db
       .promise()
-      .query("DELETE FROM category WHERE category_id = ?", [category_id]);
+      .query("DELETE FROM category WHERE category_id = ? AND user_email = ?", [category_id, user_email]);
 
     res.json({ success: true, message: "Category deleted" });
   } catch (error) {
@@ -87,10 +87,10 @@ async function deleteCategory(req, res) {
 
 // Updates category name/color
 async function updateCategory(req, res) {
-  const user_email = req.body.user_email || req.session.userEmail;
+  const user_email = req.session.userEmail;
   const { category_id, new_name, new_color } = req.body;
 
-  if (!user_email || !category_id || !new_name) {
+  if (!user_email || !category_id || !new_name?.trim()) {
     return res.status(400).json({ success: false, message: "Missing data" });
   }
 
@@ -98,8 +98,8 @@ async function updateCategory(req, res) {
     await db
       .promise()
       .query(
-        `UPDATE category SET category_name = ?, category_color = ? WHERE category_id = ?`,
-        [new_name, new_color, category_id]
+        `UPDATE category SET category_name = ?, category_color = ? WHERE category_id = ? AND user_email = ?`,
+        [new_name.trim(), new_color, category_id, user_email]
       );
 
     res.json({ success: true, message: "Category updated" });

@@ -40,7 +40,7 @@ export default function TaskPanel({
     if ((a.task_duetime || "") > (b.task_duetime || "")) return 1;
     return 0;
   });
-  console.log("waitingTasks", waitingTasks);
+
 
   return (
     <div className={styles.panel}>
@@ -51,19 +51,14 @@ export default function TaskPanel({
           <div className={styles.empty}>No upcoming tasks.</div>
         ) : (
           threeUpcoming.map((task) => (
-            <div
-              key={task.id || task.task_id}
-              onClick={() => onSelectTask?.(task.raw || task)}
-              style={{ cursor: "pointer" }}
-            >
-              <TaskCard
+            <TaskCard key={task.id || task.task_id} onClick={() => onSelectTask?.(task.raw || task)}
                 title={task.title || task.task_title}
                 time={
                   task.start && task.end
                     ? `${new Date(task.start).toLocaleTimeString("he-IL", {
                         hour: "2-digit",
                         minute: "2-digit",
-                      })}–${new Date(task.end).toLocaleTimeString("he-IL", {
+                      })}-${new Date(task.end).toLocaleTimeString("he-IL", {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}`
@@ -72,7 +67,6 @@ export default function TaskPanel({
                 location={task.raw?.custom_location_address || ""}
                 priority="normal"
               />
-            </div>
           ))
         )}
       </div>
@@ -87,12 +81,7 @@ export default function TaskPanel({
             const overdue = isOverdue(task);
 
             return (
-              <div
-                key={task.task_id}
-                onClick={() => onSelectTask?.(task)}
-                style={{ cursor: "pointer" }}
-              >
-                <TaskCard
+              <TaskCard key={task.task_id} onClick={() => onSelectTask?.(task)}
                   title={task.task_title}
                   time={
                     task.task_duedate
@@ -111,9 +100,8 @@ export default function TaskPanel({
                       : ""
                   }
                   location={""}
-                  priority={overdue ? "overdue" : "normal"} // ← השינוי היחיד בפרופס
+                  priority={overdue ? "overdue" : "normal"}
                 />
-              </div>
             );
           })
         )}

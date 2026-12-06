@@ -1,7 +1,1 @@
-.whyJunoContainer {
-  display: flex;
-  flex-direction: row;
-  gap: 20px;
-  padding: 20px;
-  justify-content: center;
-}
+.whyJunoContainer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); max-width: 1100px; margin: auto; gap: 16px; padding: 20px; }

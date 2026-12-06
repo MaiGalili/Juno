@@ -3,6 +3,13 @@
 const db = require("../db");
 const bcrypt = require("bcrypt");
 const nodemailer = require("nodemailer");
+const { randomInt, randomUUID } = require("node:crypto");
+const passwordResets = new Map();
+
+function validPassword(value) {
+  return typeof value === "string" && value.length >= 8 && value.length <= 20 && /[a-z]/i.test(value) && /\d/.test(value);
+}
+
 
 // Load environment variables from .env
 require("dotenv").config();
@@ -12,6 +19,9 @@ async function signUp(req, res) {
   const { email, password } = req.body;
 
   try {
+    if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(password)) {
+      return res.status(400).json({ success: false, message: "Enter an email and a password of 8 to 20 characters including a letter and a number." });
+    }
     // Check if user already exists
     const [rows] = await db
       .promise()
@@ -82,7 +92,7 @@ async function login(req, res) {
 
       // Store user's email in session
       req.session.userEmail = email;
-      console.log("Session created after login:", req.session);
+
 
       return res.json({ success: true, message: "Login successful" });
     }
@@ -149,7 +159,7 @@ function sendResetCode(req, res) {
       return res.json({ success: false, message: "Email not found" });
     }
     // Generate a 6-digit code as string
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = String(randomInt(100000, 1000000));
     // Email body (plain text)
     const emailText = `
       Hello,
@@ -178,17 +188,46 @@ function sendResetCode(req, res) {
           return res.json({ success: false, message: "Failed to send email" });
         }
 
-        console.log("Reset code sent:", code);
-        return res.json({ success: true, message: "Code sent", code });
+        const key = email.trim().toLowerCase();
+        const id = randomUUID();
+        req.session.passwordResetId = id;
+        passwordResets.set(key, { id, code, attempts: 0, verified: false });
+        setTimeout(() => {
+          if (passwordResets.get(key)?.id === id) passwordResets.delete(key);
+        }, 10 * 60 * 1000).unref();
+        return res.json({ success: true, message: "Code sent" });
       }
     );
   });
 }
 
-// Reset password (set a new bcrypt-hashed password for the given email)
+function verifyResetCode(req, res) {
+  const key = String(req.body.email || "").trim().toLowerCase();
+  const reset = passwordResets.get(key);
+  if (!reset || reset.id !== req.session.passwordResetId || reset.verified) {
+    return res.status(400).json({ success: false, message: "Request a new reset code." });
+  }
+  if (reset.code !== req.body.code) {
+    if (++reset.attempts >= 5) passwordResets.delete(key);
+    return res.status(400).json({ success: false, message: "Invalid code." });
+  }
+  reset.verified = true;
+  delete reset.code;
+  return res.json({ success: true });
+}
+
 function resetPassword(req, res) {
   const { email, password } = req.body;
-
+  if (!validPassword(password)) {
+    return res.status(400).json({ success: false, message: "Use 8 to 20 characters including a letter and a number." });
+  }
+  const key = String(email || "").trim().toLowerCase();
+  const reset = passwordResets.get(key);
+  if (!reset?.verified || reset.id !== req.session.passwordResetId) {
+    return res.status(400).json({ success: false, message: "Verify your reset code first." });
+  }
+  passwordResets.delete(key);
+  delete req.session.passwordResetId;
   bcrypt.genSalt(10, (err, salt) => {
     if (err) return res.json({ success: false, message: "Server error" });
 
@@ -285,6 +324,7 @@ module.exports = {
   logout,
   getEmail,
   sendResetCode,
+  verifyResetCode,
   resetPassword,
   sendMail,
 };

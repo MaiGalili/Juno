@@ -1,5 +1,6 @@
 // EditLocationModal.jsx
 import React, { useState, useEffect } from "react";
+import styles from "./locations.module.css";
 import AddressInput from "./AddressInput";
 import { Dialog } from "@headlessui/react";
 
@@ -11,6 +12,7 @@ export default function EditLocationModal({
 }) {
   const [name, setName] = useState(location.location_name);
   const [address, setAddress] = useState(location.location_address);
+  const [coordinates, setCoordinates] = useState(null);
   const [icon, setIcon] = useState(location.icon);
 
   useEffect(() => {
@@ -19,24 +21,33 @@ export default function EditLocationModal({
     setIcon(location.icon);
   }, [location]);
 
-  const handleSave = () => {
-    onSave({
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const handleSave = async () => {
+    if (!name.trim() || !address.trim()) return setError("Enter a name and address.");
+    setSaving(true);
+    try {
+      await onSave({
       ...location,
+      coordinates,
       location_name: name,
       location_address: address,
       icon,
     });
-    onClose();
+    } catch (error) {
+      setError(error.message);
+      setSaving(false);
+    }
   };
 
   return (
     <Dialog
       open={isOpen}
       onClose={onClose}
-      className="fixed z-50 inset-0 overflow-y-auto"
+      className={styles.modal}
     >
-      <div className="flex items-center justify-center min-h-screen p-4">
-        <Dialog.Panel className="bg-white rounded-xl p-6 shadow-xl max-w-md w-full">
+      <>
+        <Dialog.Panel className={styles.modalContent}>
           <Dialog.Title className="text-xl font-bold mb-4">
             Edit Location
           </Dialog.Title>
@@ -44,7 +55,7 @@ export default function EditLocationModal({
           <label className="block font-medium mb-1">Name:</label>
           <input
             type="text"
-            value={name}
+            aria-label="Location name" value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full border border-gray-300 rounded px-3 py-2 mb-3"
           />
@@ -53,12 +64,13 @@ export default function EditLocationModal({
           <AddressInput
             value={address}
             onChange={setAddress}
+            onSelectCoords={setCoordinates}
             placeholder="Enter address"
           />
 
           <label className="block font-medium mb-1 mt-3">Icon:</label>
           <select
-            value={icon}
+            aria-label="Location icon" value={icon}
             onChange={(e) => setIcon(e.target.value)}
             className="w-full border border-gray-300 rounded px-3 py-2 mb-4"
           >
@@ -69,19 +81,20 @@ export default function EditLocationModal({
             <option value="🏢">🏢</option>
           </select>
 
-          <div className="flex justify-end gap-2">
+          <div className={styles.modalActions}>
             <button onClick={onClose} className="px-4 py-2 bg-gray-200 rounded">
               Cancel
             </button>
             <button
-              onClick={handleSave}
+              disabled={saving} onClick={handleSave}
               className="px-4 py-2 bg-purple-600 text-white rounded"
             >
               Save
             </button>
           </div>
+        {error && <p role="alert">{error}</p>}
         </Dialog.Panel>
-      </div>
+      </>
     </Dialog>
   );
 }

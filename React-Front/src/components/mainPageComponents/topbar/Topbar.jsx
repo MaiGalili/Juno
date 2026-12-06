@@ -6,7 +6,7 @@ import LogoutButton from "./logoutButton/LogoutButton";
 import { FiSettings } from "react-icons/fi";
 import Settings from "./settings/Settings";
 
-export default function TopBar({ onTaskSelect, setIsLoggin }) {
+export default function TopBar({ onTaskSelect, setIsLoggin, onSettingsSaved }) {
   const [open, setOpen] = useState(false); // settings modal visibility
 
   return (
@@ -33,7 +33,7 @@ export default function TopBar({ onTaskSelect, setIsLoggin }) {
       </div>
 
       {/* render the modal */}
-      <Settings open={open} onClose={() => setOpen(false)} />
+      <Settings onSaved={onSettingsSaved} open={open} onClose={() => setOpen(false)} />
     </div>
   );
 }

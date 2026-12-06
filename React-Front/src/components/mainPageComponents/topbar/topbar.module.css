@@ -52,3 +52,8 @@
   background: #f3f3f3;
   color: #555;
 }
+
+@media (max-width: 650px) {
+  .topbar { flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; }
+  .searchWrapper { order: 3; flex-basis: 100%; min-width: 0; }
+}

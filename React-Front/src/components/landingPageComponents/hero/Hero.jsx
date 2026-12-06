@@ -23,7 +23,7 @@ export default function Hero({ setIsLoggin }) {
 
   return (
     <section className={styles.hero}>
-      <div className={styles.imagePlaceholder}>placeholder</div>
+      <img className={styles.heroImage} src="/heroImage.jpg" alt="" />
 
       <div className={styles.bottomSection}>
         <div className={styles.leftText}>

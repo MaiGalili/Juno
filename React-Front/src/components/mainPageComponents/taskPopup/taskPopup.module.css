@@ -131,3 +131,9 @@
   max-height: calc(90vh - 80px); /* leave room for heading/buttons */
   overflow-y: auto;
 }
+
+.popup { max-width: calc(100vw - 24px); box-sizing: border-box; }
+@media (max-width: 600px) {
+  .popup { padding: 16px; }
+  .buttons, .actions { flex-wrap: wrap; gap: 6px; }
+}

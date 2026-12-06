@@ -1,8 +1,9 @@
+import ModalFrame from "../../../ModalFrame.jsx";
 // components/mainPageComponents/topbar/settings/Settings.jsx
 import React, { useEffect, useState } from "react";
 import styles from "./settings.module.css";
 
-export default function Settings({ open, onClose }) {
+export default function Settings({ open, onClose, onSaved }) {
   const [form, setForm] = useState({
     defult_buffer: "",
     start_day_time: "",
@@ -22,9 +23,9 @@ export default function Settings({ open, onClose }) {
       }).then((r) => r.json());
       if (s?.success) {
         setForm({
-          defult_buffer: s.defult_buffer || "00:10:00",
-          start_day_time: s.start_day_time || "08:00:00",
-          end_day_time: s.end_day_time || "21:00:00",
+          defult_buffer: s.defult_buffer?.slice(0, 5) || "00:10",
+          start_day_time: s.start_day_time?.slice(0, 5) || "08:00",
+          end_day_time: s.end_day_time?.slice(0, 5) || "21:00",
           waiting_list_max: s.waiting_list_max ?? 10,
           default_location_id: s.default_location_id ?? "",
           travel_mode: s.travel_mode || "driving",
@@ -46,13 +47,14 @@ export default function Settings({ open, onClose }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     }).then((r) => r.json());
-    if (res?.success) onClose();
+    if (res?.success) { onSaved?.({ ...form, default_location_id: form.default_location_id || null }); onClose(); }
     else alert(res?.message || "Save failed");
   };
 
   if (!open) return null;
 
   return (
+    <ModalFrame label="Settings" onClose={onClose}>
     <div className={styles.popupWrapper}>
       <div className={styles.popup}>
         <h2 className={styles.title}>Settings</h2>
@@ -169,5 +171,6 @@ export default function Settings({ open, onClose }) {
         </div>
       </div>
     </div>
+    </ModalFrame>
   );
 }

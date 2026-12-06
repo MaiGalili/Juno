@@ -54,11 +54,6 @@ app.use(express.json());
 // Use a custom logger middleware (prints request details)
 app.use(logger);
 
-// Print every incoming request's method and URL to the console (for debugging)
-app.use((req, res, next) => {
-  console.log(`${req.method} ${req.url}`);
-  next();
-});
 
 // ROUTES 
 app.use("/api/auth", authRoutes);

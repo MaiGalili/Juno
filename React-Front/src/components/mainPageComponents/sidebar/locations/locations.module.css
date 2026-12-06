@@ -99,7 +99,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background-color: rgba(0, 0, 0, 0.4); /* שכבת רקע כהה */
+  background-color: rgba(0, 0, 0, 0.4); /* Dim the calendar while editing. */
   display: flex;
   justify-content: center;
   align-items: center;
@@ -152,3 +152,6 @@
 .modalContent button:last-of-type {
   background-color: #ddd;
 }
+
+.modalContent { max-width: calc(100vw - 24px); max-height: 90dvh; overflow-y: auto; box-sizing: border-box; }
+.modalActions { display: flex; gap: 8px; justify-content: flex-end; }

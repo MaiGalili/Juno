@@ -3,6 +3,7 @@ import React from "react";
 import styles from "./taskCard.module.css";
 
 export default function TaskCard({
+  onClick,
   title,
   time,
   location,
@@ -10,14 +11,14 @@ export default function TaskCard({
 }) {
   return (
     // The card element gets a dynamic class based on upcoming tasks
-    <div className={`${styles.card} ${styles[priority]}`}>
+    <button type="button" onClick={onClick} className={`${styles.card} ${styles[priority]}`}>
       {/* Display the task title */}
-      <div className={styles.title}>{title}</div>
+      <span className={styles.title}>{title}</span>
       {/* Display time and location, if provided */}
-      <div className={styles.details}>
+      <span className={styles.details}>
         {time && <span>{time}</span>}
         {location && <span>• {location}</span>}
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }

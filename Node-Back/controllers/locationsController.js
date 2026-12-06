@@ -3,6 +3,19 @@ require("dotenv").config();
 
 const db = require("../db");
 
+async function resolveCoordinates(address, latitude, longitude) {
+  if (latitude != null || longitude != null) {
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+    return { lat: latitude, lng: longitude };
+  }
+  const params = new URLSearchParams({ address, key: process.env.GOOGLE_GEO_API_KEY || "" });
+  const response = await fetch("https://maps.googleapis.com/maps/api/geocode/json?" + params);
+  if (!response.ok) throw new Error("Geocoding service unavailable");
+  const data = await response.json();
+  return data.results?.[0]?.geometry?.location || null;
+}
+
 // Add a new user-owned location. Geocodes the provided address via Google API, then saves to DB.
 async function addLocation(req, res) {
   const { location_name, location_address, icon } = req.body;
@@ -18,26 +31,8 @@ async function addLocation(req, res) {
   }
 
   try {
-    // Build geocoding request
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
-      location_address
-    )}&key=${process.env.GOOGLE_GEO_API_KEY}`;
-
-    // Call Google Geocoding API
-    const geoRes = await fetch(url);
-    if (!geoRes.ok) {
-      throw new Error(`Geocoding API returned status ${geoRes.status}`);
-    }
-
-    const geoData = await geoRes.json();
-    const result = geoData.results[0];
-    const coords = result?.geometry?.location;
-
-    if (!coords) {
-      return res
-        .status(500)
-        .json({ success: false, message: "Failed to geocode address" });
-    }
+    const coords = await resolveCoordinates(location_address, req.body.latitude, req.body.longitude);
+    if (!coords) return res.status(422).json({ success: false, message: "Could not locate this address." });
 
     const { lat: latitude, lng: longitude } = coords;
 
@@ -168,26 +163,10 @@ async function updateLocation(req, res) {
       fields.push("location_address = ?");
       values.push(new_address);
 
-      // Re-geocode the new address
-      const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
-        new_address
-      )}&key=${process.env.GOOGLE_GEO_API_KEY}`;
-      const geoRes = await fetch(url);
-
-      if (!geoRes.ok) {
-        throw new Error(`Geocoding API returned status ${geoRes.status}`);
-      }
-
-      const geoData = await geoRes.json();
-      const result = geoData.results[0];
-      const coords = result?.geometry?.location;
-
-      if (coords) {
-        fields.push("latitude = ?");
-        values.push(coords.lat);
-        fields.push("longitude = ?");
-        values.push(coords.lng);
-      }
+      const coords = await resolveCoordinates(new_address, req.body.latitude, req.body.longitude);
+      if (!coords) return res.status(422).json({ success: false, message: "Could not locate this address." });
+      fields.push("latitude = ?", "longitude = ?");
+      values.push(coords.lat, coords.lng);
     }
 
     // If there's nothing to update

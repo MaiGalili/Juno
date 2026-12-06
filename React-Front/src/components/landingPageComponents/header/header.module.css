@@ -61,3 +61,10 @@
     font-size: 0.9rem;
   }
 }
+
+.header { box-sizing: border-box; }
+@media (max-width: 600px) {
+  .header { position: static; padding: 8px 12px; }
+  .navList { flex-wrap: wrap; gap: 4px; }
+  .navList a { display: inline-block; padding: 6px; }
+}

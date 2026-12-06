@@ -13,12 +13,12 @@ async function getAssignedBetween(email, startDate, endDate) {
   const [rows] = await db.promise().query(
     `
     SELECT
-      t.task_id, t.task_all_day,
+      t.task_id, t.task_all_day, t.task_buffertime,
       a.task_start_date, a.task_end_date,
       a.task_start_time, a.task_end_time,
       -- for travel:
       t.location_id,
-      t.custom_location_latitude, t.custom_location_longitude,
+      t.custom_location_address, t.custom_location_latitude, t.custom_location_longitude,
       loc.latitude  AS location_latitude,
       loc.longitude AS location_longitude
     FROM assigned a

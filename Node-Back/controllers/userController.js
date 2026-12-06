@@ -57,7 +57,7 @@ exports.updateSettings = async (req, res) => {
     } = req.body || {};
 
     // validation
-    const parseHHMM = (s) => /^\d{2}:\d{2}$/.test(s || ""); // HH:MM
+    const parseHHMM = (s) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s || ""); // HH:MM
 
     if (defult_buffer && !parseHHMM(defult_buffer)) {
       return res
@@ -74,7 +74,10 @@ exports.updateSettings = async (req, res) => {
         .status(400)
         .json({ success: false, message: "Invalid end_day_time" });
     }
-    if (waiting_list_max != null && Number(waiting_list_max) < 0) {
+    if (start_day_time && end_day_time && start_day_time >= end_day_time) {
+      return res.status(400).json({ success: false, message: "Day end must be after day start" });
+    }
+    if (waiting_list_max != null && (!Number.isInteger(Number(waiting_list_max)) || Number(waiting_list_max) < 0)) {
       return res
         .status(400)
         .json({ success: false, message: "waiting_list_max must be >= 0" });

@@ -75,7 +75,7 @@ export default function HelpForm() {
         {/* Textarea for user message */}
         <textarea
           className={styles.textarea}
-          placeholder="Share your thoughts"
+          aria-label="Share your thoughts" placeholder="Share your thoughts"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           required
@@ -85,7 +85,7 @@ export default function HelpForm() {
         <input
           type="email"
           className={styles.input}
-          placeholder="Your Email"
+          aria-label="Your Email" placeholder="Your Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -98,7 +98,7 @@ export default function HelpForm() {
 
         {/* Status message shown below the button */}
         {statusMessage && (
-          <p
+          <p role="status"
             className={
               statusType === "success"
                 ? styles.successMessage

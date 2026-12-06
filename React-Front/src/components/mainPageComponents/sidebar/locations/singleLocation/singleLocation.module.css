@@ -1,6 +1,7 @@
 .locationItem {
+  color: #241e30; background: #f4f1f8;
   position: relative;
-  background-color: #eee;
+
   border-radius: 15px;
   padding: 6px 10px;
   margin-bottom: 6px;

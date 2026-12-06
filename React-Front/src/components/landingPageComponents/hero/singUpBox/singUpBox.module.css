@@ -113,3 +113,8 @@
   color: #65558f;
   border: 1px solid #65558f;
 }
+
+.container, .forgotPasswordBox { width: 100%; height: auto; padding: clamp(18px, 4vw, 40px); }
+.container > *, .forgotPasswordBox > * { max-width: 100%; box-sizing: border-box; }
+.inputWrapper { width: 100%; height: auto; min-height: 52px; justify-content: center; }
+.buttonRow { width: 100%; flex-wrap: wrap; height: auto; }

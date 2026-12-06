@@ -1,3 +1,4 @@
+import { printDocument } from "../../../printDocument";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { format } from "date-fns";
@@ -42,16 +43,5 @@ export function reportMarkup({ startDate, endDate, metrics, totals, tasks, trave
 }
 
 export function exportReportPDF(report) {
-  const frame = document.createElement("iframe");
-  frame.title = "Print calendar report";
-  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0";
-  frame.onload = () => {
-    const page = frame.contentWindow;
-    page.addEventListener("afterprint", () => frame.remove(), { once: true });
-    page.focus();
-    page.print();
-  };
-  frame.srcdoc = "<!doctype html>" + reportMarkup(report);
-  document.body.appendChild(frame);
+  printDocument(reportMarkup(report), "Print calendar report");
 }
-

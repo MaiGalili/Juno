@@ -1,3 +1,4 @@
+import ModalFrame from "../../../ModalFrame.jsx";
 //components/mainPageComponents/taskPopup/RepeatActionPopup/RepeatActionPopup.jsx
 import React from "react";
 import styles from "./repeatActionPopup.module.css";
@@ -14,6 +15,7 @@ export default function RepeatActionPopup({
   const actionText = actionType === "delete" ? "delete" : "edit";
 
   return (
+    <ModalFrame label="Recurring task" onClose={onClose}>
     <div className={styles.overlay}>
       <div className={styles.modal}>
         <h3>
@@ -53,5 +55,6 @@ export default function RepeatActionPopup({
         </button>
       </div>
     </div>
+    </ModalFrame>
   );
 }

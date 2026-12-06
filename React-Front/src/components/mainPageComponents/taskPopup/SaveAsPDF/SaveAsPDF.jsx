@@ -1,7 +1,7 @@
 // components/mainPageComponents/taskPopup/SaveAsPDF/SaveAsPDF.jsx
 import React from "react";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import { renderToStaticMarkup } from "react-dom/server";
+import { printDocument } from "../../../printDocument";
 
 //Small format helpers (keep UI-friendly values)
 function toInputDateString(date) {
@@ -68,13 +68,7 @@ export default function SaveAsPDF({
   const handleDownload = () => {
     if (disabled) return;
 
-    // Initialize a clean PDF document
-    const doc = new jsPDF();
-
-    // Title
-    const title = task?.task_title || "Task";
-    doc.setFontSize(18);
-    doc.text(title, 14, 18);
+    const title = task.task_title || "Task";
 
     // Decide which fields to render based on task type
     const waiting = isWaitingTask(task);
@@ -160,32 +154,25 @@ export default function SaveAsPDF({
     const bufferHHMM = hhmm(buffer);
     rows.push(["Buffer Time", bufferHHMM || "-"]);
 
-    // Render table
-    autoTable(doc, {
-      startY: 26,
-      head: [["Field", "Value"]],
-      body: rows,
-      styles: { fontSize: 11, cellPadding: 3 },
-      headStyles: { fillColor: [230, 230, 230] },
-      columnStyles: {
-        0: { cellWidth: 45 },
-        1: { cellWidth: "auto" },
-      },
-    });
-
-    // Footer
-    const now = new Date();
-    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-      2,
-      "0"
-    )}-${String(now.getDate()).padStart(2, "0")} ${String(
-      now.getHours()
-    ).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    doc.setFontSize(9);
-    doc.text(`Generated: ${stamp}`, 14, doc.internal.pageSize.getHeight() - 10);
-
-    const safeName = (title || "task").replace(/[^\w\-]+/g, "_");
-    doc.save(`${safeName}.pdf`);
+    const markup = renderToStaticMarkup(
+      <html lang="en"><head><meta charSet="utf-8" /><title>{title}</title>
+        <style>{`
+          @page { size: A4; margin: 18mm; }
+          body { font: 11pt/1.5 Arial, sans-serif; color: #192338; }
+          h1 { font-size: 20pt; overflow-wrap: anywhere; }
+          table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+          th, td { padding: 2mm; border-bottom: 1px solid #ddd; vertical-align: top; overflow-wrap: anywhere; }
+          th { width: 32%; text-align: left; }
+          td { white-space: pre-wrap; text-align: start; }
+        `}</style>
+      </head><body>
+        <h1 dir="auto">{title}</h1>
+        <table><tbody>{rows.map(([label, value]) =>
+          <tr key={label}><th scope="row">{label}</th><td dir="auto">{value}</td></tr>
+        )}</tbody></table>
+      </body></html>
+    );
+    printDocument(markup, "Print task");
   };
 
   return (

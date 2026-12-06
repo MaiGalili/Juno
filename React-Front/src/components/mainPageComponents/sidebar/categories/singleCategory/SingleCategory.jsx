@@ -85,7 +85,7 @@ export default function SingleCategory({
 
   return (
     <>
-    <li className={styles.categoryItem} style={{ backgroundColor: color }}>
+    <li className={styles.categoryItem} style={{ borderInlineStart: "6px solid " + color }}>
       {!isEditing ? (
         <>
           <span
@@ -99,7 +99,7 @@ export default function SingleCategory({
           <button
             className={styles.menuButton}
             onClick={() => setShowMenu((p) => !p)}
-            aria-label="Category options"
+            aria-label={`Options for ${name}`} aria-expanded={showMenu}
           >
             ⋮
           </button>
@@ -109,7 +109,7 @@ export default function SingleCategory({
               <label className={styles.colorOption}>
                 CATEGORY COLOR
                 <input
-                  type="color"
+                  type="color" value={color}
                   onChange={(e) => {
                     setShowMenu(false);
                     onColorChange(id, e.target.value);
@@ -126,7 +126,7 @@ export default function SingleCategory({
       ) : (
         <div className={styles.inlineEditor}>
           <input
-            autoFocus
+            aria-label="Category name" autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -140,7 +140,7 @@ export default function SingleCategory({
           <button className={styles.cancelBtn} onClick={cancelEdit}>
             Cancel
           </button>
-          {error && <div className={styles.error}>{error}</div>}
+          {error && <div role="alert" className={styles.error}>{error}</div>}
         </div>
       )}
     </li>

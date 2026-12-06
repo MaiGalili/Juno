@@ -59,3 +59,22 @@
   padding: 10px;
   overflow-y: auto;
 }
+
+.mainContent {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(215px, 18%) minmax(0, 1fr) minmax(225px, 21%);
+}
+.sidebar > *, .taskPanel > * {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  border: 0;
+}
+@media (max-width: 900px) {
+  .pageWrapper { height: auto; min-height: 100vh; }
+  .mainContent { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .calendar { grid-row: 1; }
+  .sidebar, .taskPanel { overflow: visible; border: 0; }
+}

@@ -1,3 +1,4 @@
+import ModalFrame from "../../../ModalFrame.jsx";
 // components/mainPageComponents/sidebar/reports/Reports.jsx
 import React, { useMemo, useState } from "react";
 import s from "./reports.module.css";
@@ -151,7 +152,19 @@ export default function Reports({
       capacityMin += Math.max(0, dayEndMin - dayStartMin);
       d.setDate(d.getDate() + 1);
     }
-    const intervals = inRange.flatMap(workIntervals).sort((a, b) => a[0] - b[0]);
+    // Reserve travel and preparation once, even when they overlap an existing event.
+    const intervals = inRange.flatMap(workIntervals);
+    for (const task of inRange) {
+      if (task.allDay) continue;
+      const buffer = parseTimeToMin(task.raw?.task_buffertime ?? userSettings?.defult_buffer ?? "00:00");
+      intervals.push(...workIntervals({ start: new Date(+task.start - buffer * 60000), end: task.start }));
+    }
+    for (const trip of trips || []) {
+      if (!Number.isFinite(trip.duration_seconds)) continue;
+      const minutes = Math.ceil(trip.duration_seconds / 60);
+      intervals.push(...workIntervals({ start: new Date(+trip.arrival - minutes * 60000), end: trip.arrival }));
+    }
+    intervals.sort((a, b) => a[0] - b[0]);
     let busyMin = 0;
     let previousEnd = -Infinity;
     for (const [from, to] of intervals) {
@@ -180,15 +193,16 @@ export default function Reports({
     endDate,
     dayStartMin,
     dayEndMin,
-    userSettings?.travel_mode,
+    userSettings?.defult_buffer, locMap, trips,
   ]);
 
   const travelStatus = gmTravel?.status ?? "Calculating";
   const travelSuffix = travelStatus === "Estimated" ? " (estimated)" : "";
 
+  const freeTime = gmTravel?.min == null ? travelStatus : toHM(totals.freeMin) + travelSuffix;
   const metrics = [
     ["Tasks", inRange.length - allDayCount], ["All-day events", allDayCount],
-    ["Scheduled", toHM(totals.scheduledMin)], ["Free time", toHM(totals.freeMin)],
+    ["Scheduled", toHM(totals.scheduledMin)], ["Free time", freeTime],
     ["Capacity", toHM(totals.capacityMin)],
     ["Travel time", gmTravel?.min == null ? travelStatus : toHM(gmTravel.min) + travelSuffix],
     ["Distance", gmTravel?.km == null ? travelStatus : gmTravel.km.toFixed(1) + " km" + travelSuffix],
@@ -227,7 +241,7 @@ export default function Reports({
         name: "Scheduled (min)",
         value: totals.scheduledMin,
       },
-      { section: "Totals", name: "Free (min)", value: totals.freeMin },
+      { section: "Totals", name: "Free (min)", value: gmTravel?.min == null ? travelStatus : totals.freeMin },
       { section: "Totals", name: "Capacity (min)", value: totals.capacityMin },
       { section: "Totals", name: "Travel (min)", value: gmTravel?.min ?? travelStatus },
       {
@@ -261,6 +275,7 @@ export default function Reports({
   if (!open) return null;
 
   return (
+    <ModalFrame label="Create report" onClose={onClose}>
     <div className={s.backdrop}>
       <div className={s.modal}>
         <div className={s.header}>
@@ -292,7 +307,7 @@ export default function Reports({
             <input
               type="date"
               value={start}
-              onChange={(e) => setStart(e.target.value)}
+              onChange={(e) => { if (e.target.value) setStart(e.target.value); }}
               className={s.input}
             />
           </div>
@@ -369,5 +384,6 @@ export default function Reports({
         </div>
       </div>
     </div>
+    </ModalFrame>
   );
 }

@@ -6,22 +6,22 @@ import styles from "./whyJuno.module.css";
 export default function WhyJuno() {
   const typography = [
     {
-      header: "Your Day , Fully Mapped",
+      header: "Plan your day",
       subHeader:
         "From Errands to meetings, Juno fits it all together seamlessly.",
-      img: "placeholder",
+
     },
     {
-      header: "Porductivity Withouuut the Buurnout",
+      header: "Find time for a task",
       subHeader:
-        "Group Similar tasks, save time,and breathe easier with every day.",
-      img: "placeholder",
+        "Find open slots between existing tasks or keep a task on your waiting list.",
+
     },
     {
-      header: "Pllans Like Human, Thinks Like a Genius.",
+      header: "Know when to leave",
       subHeader:
-        "Juno understands your day - location, time,flow - and plans it smart.",
-      img: "placeholder",
+        "See travel time and your arrival buffer before a scheduled task.",
+
     },
   ];
 

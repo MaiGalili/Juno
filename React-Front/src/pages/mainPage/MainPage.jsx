@@ -223,7 +223,7 @@ function MainPage({ isLoggin, setIsLoggin }) {
   return (
     <div className={classes.pageWrapper}>
       {/* Top bar with search, settings, logout */}
-      <TopBar
+      <TopBar onSettingsSaved={setUserSettings}
         onTaskSelect={handleTaskSelectFromSearch}
         setIsLoggin={setIsLoggin}
       />
@@ -237,9 +237,9 @@ function MainPage({ isLoggin, setIsLoggin }) {
             userEmail={userEmail}
             setShowPopup={setShowPopup}
             userCategories={categories}
-            fetchCategories={fetchCategories}
+            fetchCategories={() => Promise.all([fetchCategories(), fetchTasks(), fetchWaitingTasks()])}
             userLocations={locations}
-            fetchLocations={fetchLocations}
+            fetchLocations={() => Promise.all([fetchLocations(), fetchTasks(), fetchWaitingTasks()])}
             onCreateTask={handleCreateTask}
             onShowReports={() => setShowReports(true)}
           />

@@ -11,6 +11,7 @@ function toHHMMSS(s) {
   if (parts.length !== 3) return null;
   let [h, m, sec] = parts;
   if (!/^\d+$/.test(h) || !/^\d+$/.test(m) || !/^\d+$/.test(sec)) return null;
+  if (Number(m) > 59 || Number(sec) > 59) return null;
   h = h.padStart(2, "0");
   m = m.padStart(2, "0");
   sec = sec.padStart(2, "0"); // HH:MM:SS
@@ -56,58 +57,43 @@ function toUTCDate(dateLike) {
   );
 }
 
-// Generate the next N dates from a base date according to repeatType
-function getNextNDates(baseDate, count, repeatType) {
-  const out = [];
-  let d = toUTCDate(baseDate);
-  for (let i = 0; i < count; i++) {
-    out.push(d.toISOString().slice(0, 10)); // YYYY-MM-DD
-    switch (repeatType) {
-      case "daily":
-        d.setUTCDate(d.getUTCDate() + 1);
-        break;
-      case "weekly":
-        d.setUTCDate(d.getUTCDate() + 7);
-        break;
-      case "monthly":
-        d.setUTCMonth(d.getUTCMonth() + 1);
-        break;
-      case "yearly":
-        d.setUTCFullYear(d.getUTCFullYear() + 1);
-        break;
-      default:
-        return out; // 'none'- stop after first push
-    }
+// Anchor each occurrence to the original date. A January 31 series uses
+// February's last day and returns to the 31st in March.
+function* recurringDates(baseDate, repeatType) {
+  const anchor = toUTCDate(baseDate);
+  if (!anchor) return;
+  for (let index = 0; ; index++) {
+    const date = new Date(anchor);
+    if (repeatType === "monthly" || repeatType === "yearly") {
+      const months = repeatType === "yearly" ? index * 12 : index;
+      date.setUTCDate(1);
+      date.setUTCMonth(date.getUTCMonth() + months);
+      const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+      date.setUTCDate(Math.min(anchor.getUTCDate(), lastDay));
+    } else if (repeatType === "daily" || repeatType === "weekly") {
+      date.setUTCDate(date.getUTCDate() + index * (repeatType === "weekly" ? 7 : 1));
+    } else if (index > 0) return;
+    yield date;
   }
-  return out;
 }
 
-//Generate dates from startDate until repeatUntil (inclusive) according to repeatType
-function getRepeatDates(startDate, repeatUntil, repeatType) {
-  const dates = [];
-  let curr = toUTCDate(startDate);
-  const until = toUTCDate(repeatUntil);
-  while (curr && until && curr <= until) {
-    dates.push(curr.toISOString().slice(0, 10)); // YYYY-MM-DD
-    switch (repeatType) {
-      case "daily":
-        curr.setUTCDate(curr.getUTCDate() + 1);
-        break;
-      case "weekly":
-        curr.setUTCDate(curr.getUTCDate() + 7);
-        break;
-      case "monthly":
-        curr.setUTCMonth(curr.getUTCMonth() + 1);
-        break;
-      case "yearly":
-        curr.setUTCFullYear(curr.getUTCFullYear() + 1);
-        break;
-      default:
-        curr = new Date(until.getTime() + 86400000);
-        break;
-    }
+function getNextNDates(baseDate, count, repeatType) {
+  const result = [];
+  for (const date of recurringDates(baseDate, repeatType)) {
+    if (result.length >= count) break;
+    result.push(toYMD(date));
   }
-  return dates;
+  return result;
+}
+
+function getRepeatDates(baseDate, repeatUntil, repeatType) {
+  const until = toUTCDate(repeatUntil);
+  const result = [];
+  for (const date of recurringDates(baseDate, repeatType)) {
+    if (!until || date > until) break;
+    result.push(toYMD(date));
+  }
+  return result;
 }
 
 //  Create one or more assigned tasks. Supports repetition via task_repeat + repeat_until.Insets into task and assigned tables (and task_category table).
@@ -142,6 +128,15 @@ async function createAssignedTask(req, res) {
     const firstEnd = toUTCDate(end_date || start_date);
     if (!firstStart || !firstEnd || firstEnd < firstStart) {
       return res.status(400).json({ success: false, message: "Invalid task date range" });
+    }
+    const startClock = toHHMMSS(start_time);
+    const endClock = toHHMMSS(end_time);
+    if (!all_day && (!startClock || !endClock || Number(startClock.split(":")[0]) > 23 ||
+        Number(endClock.split(":")[0]) > 23 || (Number(firstEnd) === Number(firstStart) && endClock <= startClock))) {
+      return res.status(400).json({ success: false, message: "End must be after start." });
+    }
+    if (task_repeat && task_repeat !== "none" && (!toUTCDate(repeat_until) || toUTCDate(repeat_until) < firstStart)) {
+      return res.status(400).json({ success: false, message: "Choose a repeat end date on or after the start." });
     }
     const spanMs = firstEnd.getTime() - firstStart.getTime();
 
@@ -248,7 +243,6 @@ async function createWaitingTask(req, res) {
       .query(`SELECT waiting_list_max FROM users WHERE email = ?`, [email]);
     const waitingListMax = userRow?.waiting_list_max;
 
-    console.log("waitingListMax from DB:", waitingListMax);
 
     // Count current waiting tasks
     const [[{ waiting_count }]] = await db.promise().query(
@@ -468,7 +462,7 @@ async function updateAssignedTask(req, res) {
     // 1) Load the current state 
     const [rows] = await db.promise().query(
       `SELECT
-  t.series_id, t.task_repeat, t.repeat_until, t.email,
+  t.series_id, t.task_title, t.task_repeat, DATE_FORMAT(t.repeat_until, '%Y-%m-%d') AS repeat_until, t.email,
   t.task_all_day, t.task_duration, t.task_note, t.task_buffertime,
   t.location_id, t.custom_location_address, t.custom_location_latitude, t.custom_location_longitude,
   DATE_FORMAT(a.task_start_date, '%Y-%m-%d') AS task_start_date,
@@ -477,9 +471,9 @@ async function updateAssignedTask(req, res) {
   TIME_FORMAT(a.task_end_time,   '%H:%i:%s')  AS task_end_time
 FROM task t
 JOIN assigned a ON t.task_id = a.task_id
-WHERE t.task_id = ?
+WHERE t.task_id = ? AND t.email = ?
 `,
-      [task_id]
+      [task_id, req.session.userEmail]
     );
     if (!rows.length) {
       return res
@@ -517,18 +511,22 @@ WHERE t.task_id = ?
     const newEndTimeStr = toHHMMSS(newEndTime);
 
     const newAllDay = taskRepo.allDayMode(all_day ?? row.task_all_day, req.body.blocks_time ?? (row.task_all_day === 2));
+    if (!newAllDay && (!newStartTimeStr || !newEndTimeStr ||
+        newStartDateStr + newStartTimeStr >= newEndDateStr + newEndTimeStr)) {
+      return res.status(400).json({ success: false, message: "End must be after start." });
+    }
     const newDuration = newAllDay ? null : storedDuration(duration ?? row.task_duration);
     const spanMs = toUTCDate(newEndDateStr) - toUTCDate(newStartDateStr);
     const occurrenceEnd = date => toYMD(new Date(toUTCDate(date).getTime() + spanMs));
     const newNote = note ?? row.task_note;
     const newBuffer = toHHMMSS(buffer_time ?? row.task_buffertime);
-    const newLocId = location_id ?? row.location_id ?? null;
+    const newLocId = location_id === undefined ? row.location_id : location_id;
     const newCustAddr =
-      custom_location_address ?? row.custom_location_address ?? null;
+      custom_location_address === undefined ? row.custom_location_address : custom_location_address;
     const newCustLat =
-      custom_location_latitude ?? row.custom_location_latitude ?? null;
+      custom_location_latitude === undefined ? row.custom_location_latitude : custom_location_latitude;
     const newCustLng =
-      custom_location_longitude ?? row.custom_location_longitude ?? null;
+      custom_location_longitude === undefined ? row.custom_location_longitude : custom_location_longitude;
 
     // Basic validation for repeat_until vs start_date
     if (
@@ -575,6 +573,7 @@ WHERE t.task_id = ?
     // Helper: reset and reassign categories for given task IDs
     async function updateCategories(taskIds, conn = null) {
       const client = conn || db.promise();
+      if (!Array.isArray(category_ids)) return;
       for (const tid of taskIds) {
         await client.query(`DELETE FROM task_category WHERE task_id = ?`, [
           tid,
@@ -739,209 +738,63 @@ WHERE t.task_id = ?
       return res.json({ success: true, message: "Assigned task updated" });
     }
 
-    // 5) Scope: FUTURE- update this and all future occurrences in the same series
-    if (scope === "FUTURE") {
+    if (scope === "FUTURE" || scope === "ALL") {
+      const client = db.promise();
+      await client.beginTransaction();
       try {
-        await db.promise().query("START TRANSACTION");
-
-        // Find future occurrences (>= this start date+time)
-        const [futureRows] = await db.promise().query(
-          `SELECT t.task_id, a.task_start_date, a.task_start_time
-         FROM task t
-         JOIN assigned a ON t.task_id = a.task_id
-        WHERE t.series_id = ? AND t.email = ?
-          AND (a.task_start_date > ?
-               OR (a.task_start_date = ? AND a.task_start_time >= ?))
-        ORDER BY a.task_start_date, a.task_start_time`,
-          [series_id, email, task_start_date, task_start_date, task_start_time]
-        );
-
-        const tids = futureRows.map((r) => r.task_id);
-        const newRepeatType = (reqTaskRepeat ?? task_repeat) || "none";
-        const dates = buildDatesArray(
-          newStartDate,
-          tids.length,
-          newRepeatType,
-          reqRepeatUntil
-        );
-        const newRepeatUntil = dates.length
-          ? dates[dates.length - 1]
-          : reqRepeatUntil || newStartDate;
-
-        // Update all future tasks with new dates/times/attrs
-        const limit = Math.min(tids.length, dates.length);
-        for (let i = 0; i < limit; i++) {
-          const tid = tids[i];
-          const d = dates[i];
-
-          await db
-            .promise()
-            .query(updateTaskSqlWithRepeat + ` WHERE task_id = ?`, [
-              title || "Untitled Task",
-              newAllDay,
-              newDuration,
-              newNote,
-              newBuffer,
-              newLocId,
-              newCustAddr,
-              newCustLat,
-              newCustLng,
-              newRepeatType,
-              newRepeatUntil,
-              tid,
-            ]);
-
-          await db
-            .promise()
-            .query(updateAssignedSql + ` WHERE task_id = ?`, [
-              d,
-              occurrenceEnd(d),
-              newStartTimeStr,
-              newEndTimeStr,
-              tid,
-            ]);
-        }
-
-        await updateCategories(tids.slice(0, limit));
-        await db.promise().query("COMMIT");
-
-        return res.json({
-          success: true,
-          message: "Future assigned tasks updated",
-        });
-      } catch (e) {
-        try {
-          await db.promise().query("ROLLBACK");
-        } catch (_) {}
-        console.error(
-          "Update FUTURE series error:",
-          e?.sqlMessage || e.message
-        );
-        return res
-          .status(500)
-          .json({ success: false, message: "Server error" });
-      }
-    }
-
-    // 6) Scope: ALL - update the entire series (from the first occurrence)
-    if (scope === "ALL") {
-      try {
-        await db.promise().query("START TRANSACTION");
-
-        // Fetch all occurrences ordered chronologically
-        const [allRows] = await db.promise().query(
-          `SELECT t.task_id,
-              DATE_FORMAT(a.task_start_date, '%Y-%m-%d') AS d_start,
-              DATE_FORMAT(a.task_end_date,   '%Y-%m-%d') AS d_end
-         FROM task t
-         JOIN assigned a ON t.task_id = a.task_id
-        WHERE t.series_id = ? AND t.email = ?
-        ORDER BY a.task_start_date, a.task_start_time`,
+        const [series] = await client.query(
+          `SELECT t.task_id, DATE_FORMAT(a.task_start_date, '%Y-%m-%d') AS day
+           FROM task t JOIN assigned a ON a.task_id = t.task_id
+           WHERE t.series_id = ? AND t.email = ?
+           ORDER BY a.task_start_date, a.task_start_time, t.task_id FOR UPDATE`,
           [series_id, email]
         );
-
-        const tids = allRows.map((r) => r.task_id);
-        const firstSeriesDate = allRows.length
-          ? allRows[0].d_start
-          : toYMD(newStartDate);
-
-        // Decide whether to rebuild dates/repetition (when client changed relevant fields)
-        const wantsDateRebuild =
-          start_date != null ||
-          end_date != null ||
-          reqTaskRepeat != null ||
-          reqRepeatUntil != null;
-
-        let dates = null,
-          newRepeatUntil = repeat_until;
-
-        if (wantsDateRebuild) {
-          const newRepeatType = (reqTaskRepeat ?? task_repeat) || "none";
-          // Rebuild dates starting from the first occurrence of the series
-          dates = buildDatesArray(
-            toYMD(firstSeriesDate),
-            tids.length,
-            newRepeatType,
-            reqRepeatUntil
-          );
-          newRepeatUntil = dates.length
-            ? dates[dates.length - 1]
-            : reqRepeatUntil || firstSeriesDate;
-        }
-
-        // Apply updates across all occurrences
-        for (let i = 0; i < tids.length; i++) {
-          const tid = tids[i];
-
-          // Use original dates per occurrence unless rebuilding
-          const rowDateStart = allRows[i].d_start;
-          const rowDateEnd = allRows[i].d_end || allRows[i].d_start;
-
-          const d = wantsDateRebuild ? dates[i] : rowDateStart;
-          const dEnd = wantsDateRebuild || end_date ? occurrenceEnd(d) : rowDateEnd;
-
-          // Update task (with/without repeat fields)
-          if (wantsDateRebuild) {
-            await db
-              .promise()
-              .query(updateTaskSqlWithRepeat + ` WHERE task_id = ?`, [
-                title || "Untitled Task",
-                newAllDay,
-                newDuration,
-                newNote,
-                newBuffer,
-                newLocId,
-                newCustAddr,
-                newCustLat,
-                newCustLng,
-                (reqTaskRepeat ?? task_repeat) || "none",
-                newRepeatUntil,
-                tid,
-              ]);
+        const index = series.findIndex(item => String(item.task_id) === String(task_id));
+        if (index < 0) throw new Error("Occurrence no longer belongs to series");
+        const affected = scope === "ALL" ? series : series.slice(index);
+        const shift = toUTCDate(newStartDateStr) - toUTCDate(task_start_date);
+        const shiftedDay = day => toYMD(new Date(+toUTCDate(day) + shift));
+        const frequency = reqTaskRepeat ?? task_repeat;
+        const changedRule = frequency !== task_repeat ||
+          (reqRepeatUntil != null && toYMD(reqRepeatUntil) !== repeat_until);
+        const dates = changedRule
+          ? buildDatesArray(shiftedDay(affected[0].day), affected.length, frequency, reqRepeatUntil)
+          : affected.map(item => shiftedDay(item.day));
+        if (!dates.length) throw new Error("Repeat range contains no occurrences");
+        const until = frequency === "none" ? null : dates[dates.length - 1];
+        const fields = [title ?? row.task_title, newAllDay, newDuration, newNote, newBuffer,
+          newLocId, newCustAddr, newCustLat, newCustLng, frequency, until];
+        for (const [i, date] of dates.entries()) {
+          let id = affected[i]?.task_id;
+          if (id) {
+            await client.query(updateTaskSqlWithRepeat + " WHERE task_id = ?", [...fields, id]);
+            await client.query(updateAssignedSql + " WHERE task_id = ?",
+              [date, occurrenceEnd(date), newStartTimeStr, newEndTimeStr, id]);
+            await updateCategories([id], client);
           } else {
-            await db
-              .promise()
-              .query(updateTaskSqlCore + ` WHERE task_id = ?`, [
-                title || "Untitled Task",
-                newAllDay,
-                newDuration,
-                newNote,
-                newBuffer,
-                newLocId,
-                newCustAddr,
-                newCustLat,
-                newCustLng,
-                tid,
-              ]);
+            const [added] = await client.query(
+              `INSERT INTO task (task_title, task_all_day, task_duration, task_note, task_buffertime,
+                location_id, custom_location_address, custom_location_latitude, custom_location_longitude,
+                task_repeat, repeat_until, series_id, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [...fields, series_id, email]
+            );
+            id = added.insertId;
+            await client.query(
+              `INSERT INTO assigned (task_id, task_start_date, task_end_date, task_start_time, task_end_time)
+               VALUES (?, ?, ?, ?, ?)`, [id, date, occurrenceEnd(date), newStartTimeStr, newEndTimeStr]
+            );
+            for (const category of catsToApply) {
+              await client.query("INSERT INTO task_category (task_id, category_id) VALUES (?, ?)", [id, category]);
+            }
           }
-
-          // Update assigned (if date unchanged, only time fields change)
-          await db
-            .promise()
-            .query(updateAssignedSql + ` WHERE task_id = ?`, [
-              d,
-              dEnd,
-              newStartTimeStr,
-              newEndTimeStr,
-              tid,
-            ]);
         }
-
-        await updateCategories(tids);
-        await db.promise().query("COMMIT");
-
-        return res.json({
-          success: true,
-          message: "All assigned tasks in series updated",
-        });
-      } catch (e) {
-        try {
-          await db.promise().query("ROLLBACK");
-        } catch (_) {}
-        console.error("Update ALL series error:", e?.sqlMessage || e.message);
-        return res
-          .status(500)
-          .json({ success: false, message: "Server error" });
+        const removed = affected.slice(dates.length).map(item => item.task_id);
+        if (removed.length) await client.query("DELETE FROM task WHERE email = ? AND task_id IN (?)", [email, removed]);
+        await client.commit();
+        return res.json({ success: true, message: "Series updated" });
+      } catch (error) {
+        await client.rollback();
+        throw error;
       }
     }
 
@@ -1257,7 +1110,6 @@ async function assignFromWaiting(req, res) {
       custom_location_longitude,
     } = req.body || {};
 
-    console.log("assignFromWaiting.body:", req.body);
 
     // Required fields to promote to assigned
     if (!start_date || !start_time || !end_time) {

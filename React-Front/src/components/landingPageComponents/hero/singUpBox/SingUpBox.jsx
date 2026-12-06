@@ -122,12 +122,12 @@ export default function SignUpBox({ onSwitch }) {
           type="email"
           name="email"
           autoComplete="email"
-          placeholder="Email"
+          aria-label="Email" placeholder="Email"
           value={signUpForm.email}
           onChange={handleChange}
           className={styles.input}
         />
-        {errors.email && <p className={styles.error}>{errors.email}</p>}
+        {errors.email && <p role="alert" className={styles.error}>{errors.email}</p>}
       </div>
 
       {/* Password input */}
@@ -140,12 +140,12 @@ export default function SignUpBox({ onSwitch }) {
           type="password"
           name="password"
           autoComplete="new-password"
-          placeholder="Password"
+          aria-label="Password" placeholder="Password"
           value={signUpForm.password}
           onChange={handleChange}
           className={styles.input}
         />
-        {errors.password && <p className={styles.error}>{errors.password}</p>}
+        {errors.password && <p role="alert" className={styles.error}>{errors.password}</p>}
       </div>
 
       {/* Retype password input */}
@@ -158,13 +158,13 @@ export default function SignUpBox({ onSwitch }) {
           type="password"
           name="retypePassword"
           autoComplete="new-password"
-          placeholder="Retype Password"
+          aria-label="Retype Password" placeholder="Retype Password"
           value={signUpForm.retypePassword}
           onChange={handleChange}
           className={styles.input}
         />
         {errors.retypePassword && (
-          <p className={styles.error}>{errors.retypePassword}</p>
+          <p role="alert" className={styles.error}>{errors.retypePassword}</p>
         )}
       </div>
 
@@ -183,7 +183,7 @@ export default function SignUpBox({ onSwitch }) {
       </div>
 
       {/* Error and success messages */}
-      {errors.server && <p className={styles.error}>{errors.server}</p>}
+      {errors.server && <p role="alert" className={styles.error}>{errors.server}</p>}
       {success && <p className={styles.success}>{success}</p>}
     </form>
   );

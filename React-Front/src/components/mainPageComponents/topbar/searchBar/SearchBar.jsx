@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import styles from "./searchBar.module.css";
 
 export default function SearchBar({ onPick }) {
@@ -8,6 +8,8 @@ export default function SearchBar({ onPick }) {
   const [highlight, setHighlight] = useState(0);
   const abortRef = useRef(null);
 
+  const focused = useRef(false);
+  const visible = open && results.length > 0;
   const debouncedQ = useDebounce(q, 180);
 
   useEffect(() => {
@@ -32,9 +34,10 @@ export default function SearchBar({ onPick }) {
         );
 
         const json = await res.json();
+        if (ac.signal.aborted) return;
         if (json?.success) {
           setResults(json.data || []);
-          setOpen(true);
+          setOpen(focused.current);
           setHighlight(0);
         } else {
           setResults([]);
@@ -76,17 +79,22 @@ export default function SearchBar({ onPick }) {
     <div className={styles.wrapper}>
       <input
         className={styles.input}
+        role="combobox" aria-label="Search tasks by title" aria-autocomplete="list"
+        aria-expanded={visible} aria-controls={visible ? "task-search-results" : undefined}
+        aria-activedescendant={visible ? `task-result-${highlight}` : undefined}
         placeholder="Search task by title…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        onFocus={() => results.length && setOpen(true)}
+        onBlur={() => { focused.current = false; setOpen(false); }}
+        onFocus={() => { focused.current = true; setOpen(results.length > 0); }}
         onKeyDown={onKeyDown}
       />
       {open && results.length > 0 && (
-        <ul className={styles.dropdown}>
+        <ul id="task-search-results" role="listbox" aria-label="Matching tasks" className={styles.dropdown}>
           {results.map((r, i) => (
             <li
               key={`${r.type}-${r.id}`}
+              id={`task-result-${i}`} role="option" aria-selected={i === highlight}
               className={i === highlight ? styles.itemActive : styles.item}
               onMouseEnter={() => setHighlight(i)}
               onMouseDown={(e) => {

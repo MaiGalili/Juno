@@ -20,6 +20,7 @@ router.post("/logout", authController.logout);
 // Reset password
 router.post("/getEmail", authController.getEmail);
 router.post("/sendResetCode", authController.sendResetCode);
+router.post("/verifyResetCode", authController.verifyResetCode);
 router.put("/resetPassword", authController.resetPassword);
 router.post("/sendMail", authController.sendMail);
 

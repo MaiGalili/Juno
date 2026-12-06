@@ -51,16 +51,17 @@ export default function CalendarMain({
   //Style customizer for events
   const eventStyleGetter = (event) => {
     if (event.travelTo) return { style: { background: "#e4effa", border: "1px dashed #34648b", color: "#173b59", display: "flex", flexDirection: "column-reverse", justifyContent: "flex-end" } };
-    const colors = event.categories?.map((c) => c.color) || ["#ccc"];
-    const background =
-      colors.length > 1
-        ? `linear-gradient(90deg, ${colors.join(",")})`
-        : colors[0];
+    const colors = (event.categories || []).map(category => category.color).filter(Boolean);
+    const accent = colors[0] || "#786990";
+    const stripe = colors.length > 1
+      ? `linear-gradient(to bottom, ${colors.join(",")})`
+      : `linear-gradient(${accent}, ${accent})`;
     return {
       style: {
-        background,
-        border: "none",
-        color: "#000",
+        background: `${stripe} left / 5px 100% no-repeat, #f4f1f8`,
+        border: "1px solid #d7d2df",
+        paddingLeft: "7px",
+        color: "#241e30",
         fontWeight: "bold",
         borderRadius: "6px",
       },

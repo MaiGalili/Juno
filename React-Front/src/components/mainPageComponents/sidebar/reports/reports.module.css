@@ -189,3 +189,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.modal { max-width: calc(100vw - 24px); box-sizing: border-box; }
+@media (max-width: 600px) {
+  .modal { padding: 16px; }
+  .buttons, .actions { flex-wrap: wrap; gap: 6px; }
+}
