@@ -1,5 +1,5 @@
 // components/mainPageComponents/calendarMain/CalendarMain.jsx
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, dateFnsLocalizer } from "react-big-calendar";
 import { format, parse, startOfWeek, getDay, startOfMonth, endOfMonth, endOfWeek, startOfDay, addDays } from "date-fns";
 import "react-big-calendar/lib/css/react-big-calendar.css";
@@ -19,6 +19,10 @@ const localizer = dateFnsLocalizer({
   locales,
 });
 
+function DateHeading({ label }) {
+  return <span>{label}</span>;
+}
+
 function EventTitle({ event }) {
   return event.travelLabel || event.title;
 }
@@ -26,7 +30,6 @@ function EventTitle({ event }) {
 export default function CalendarMain({
   userEmail,
   tasks,
-  fetchTasks,
   userCategories,
   userLocations,
   userSettings,
@@ -37,6 +40,46 @@ export default function CalendarMain({
 }) {
   //State
   const [currentView, setCurrentView] = useState("week");
+
+  const calendarElement = useRef(null);
+  useEffect(() => {
+    const month = calendarElement.current?.querySelector(".rbc-month-view");
+    if (month) {
+      // Expose the date row and each event row separately, including overflow links.
+      const labelRows = () => {
+        for (const content of month.querySelectorAll(".rbc-month-row .rbc-row-content")) {
+          content.setAttribute("role", "presentation");
+          for (const row of content.querySelectorAll(".rbc-row")) {
+            row.setAttribute("role", "row");
+            for (const cell of row.children) {
+              cell.setAttribute("role", "cell");
+              const width = parseFloat(cell.style.flexBasis || cell.style.maxWidth);
+              if (width > 0) cell.setAttribute("aria-colspan", String(Math.max(1, Math.round(width * 7 / 100))));
+            }
+          }
+        }
+      };
+      labelRows();
+      const observer = new MutationObserver(labelRows);
+      observer.observe(month, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    }
+    const grid = calendarElement.current?.querySelector(".rbc-time-view");
+    if (!grid) return;
+    // The library renders timed views as columns with buttons, including on empty days.
+    const hours = grid.querySelector(".rbc-time-content");
+    if (hours) {
+      hours.tabIndex = 0;
+      hours.setAttribute("role", "region");
+      hours.setAttribute("aria-label", "Calendar hours");
+    }
+    const allDay = grid.querySelector(".rbc-allday-cell");
+    if (allDay) {
+      allDay.setAttribute("role", "group");
+      allDay.setAttribute("aria-label", "All-day events");
+      allDay.querySelector(".rbc-row-content")?.removeAttribute("role");
+    }
+  }, [currentView, date]);
 
   const visibleTasks = useMemo(() => {
     const first = currentView === "month" ? startOfWeek(startOfMonth(date)) :
@@ -88,10 +131,6 @@ export default function CalendarMain({
     });
   };
 
-  //Callback after saving a task
-  const onSave = async () => {
-    await fetchTasks();
-  };
 
   // Wire the toolbar navigation to your date state
   const handleNavigate = (newDate, view, action) => {
@@ -100,11 +139,11 @@ export default function CalendarMain({
   };
 
   return (
-    <div style={{ height: "calc(100vh - 100px)", padding: "20px" }}>
+    <div ref={calendarElement} style={{ height: "calc(100vh - 100px)", padding: "20px" }}>
       <Calendar
         localizer={localizer}
         events={events}
-        components={{ event: EventTitle }}
+        components={{ event: EventTitle, week: { header: DateHeading }, day: { header: DateHeading } }}
         dayLayoutAlgorithm="no-overlap"
         formats={{ eventTimeRangeFormat: ({ start, end }, culture, loc) => loc.format(start, "HH:mm", culture) + "-" + loc.format(end, "HH:mm", culture) }}
         startAccessor="start"

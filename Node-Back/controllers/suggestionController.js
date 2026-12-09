@@ -54,8 +54,11 @@ async function buildFreeWithTravelAsync(
     if (nextIndex > i + 1 && guards[nextIndex - 1].end > leaveBy) continue;
     const earliest = departure + bufferMin;
     let count = 0;
-    for (let start = Math.ceil(earliest / stepMin) * stepMin;
-      start + neededMin <= Math.min(deadline, leaveBy); start += stepMin) {
+    const latest = Math.min(deadline, leaveBy) - neededMin;
+    const firstOnGrid = Math.ceil(earliest / stepMin) * stepMin;
+    // Try the final feasible minute as well when the gap ends between grid points.
+    for (let slot = firstOnGrid; earliest <= latest && slot < latest + stepMin; slot += stepMin) {
+      const start = Math.min(slot, latest);
       const end = start + neededMin;
       const incoming = candidateLoc
         ? await travelMinutesWithSource(origin, candidateLoc, travelMode, dateEpochSec + (start - bufferMin) * 60)
@@ -307,7 +310,7 @@ exports.getSuggestions = async (req, res) => {
     const results = [];
     let d = new Date(searchStartDate);
     const last = addDays(searchEndDate, 1);
-    const todayCutoff = Math.ceil((nowMin + minLeadMin) / stepMin) * stepMin;
+    const todayCutoff = nowMin + minLeadMin;
 
     while (d < last && results.length < offset + limit + 6) {
       const dateStr = fmtDate(d);
@@ -333,7 +336,6 @@ exports.getSuggestions = async (req, res) => {
       // For "today", enforce minimal lead time and align to step grid
       if (dateStr === todayStr) {
         dayStartMin = Math.max(dayStartMin, nowMin + minLeadMin);
-        dayStartMin = Math.ceil(dayStartMin / stepMin) * stepMin;
         if (dayStartMin >= dayEndMin) {
           d = addDays(d, 1);
           continue;

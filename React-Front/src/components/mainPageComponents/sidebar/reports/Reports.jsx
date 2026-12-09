@@ -1,3 +1,4 @@
+import CalendarDateInput from "../../../CalendarDateInput";
 import ModalFrame from "../../../ModalFrame.jsx";
 // components/mainPageComponents/sidebar/reports/Reports.jsx
 import React, { useMemo, useState } from "react";
@@ -115,7 +116,7 @@ export default function Reports({
   }
 
   // Totals & breakdowns
-  const totals = useMemo(() => {
+  function calculateTotals() {
     let scheduledMin = 0;
     const byCategory = new Map();
     const byLocation = new Map();
@@ -187,14 +188,8 @@ export default function Reports({
       catRows,
       locRows,
     };
-  }, [
-    inRange,
-    startDate,
-    endDate,
-    dayStartMin,
-    dayEndMin,
-    userSettings?.defult_buffer, locMap, trips,
-  ]);
+  }
+  const totals = calculateTotals();
 
   const travelStatus = gmTravel?.status ?? "Calculating";
   const travelSuffix = travelStatus === "Estimated" ? " (estimated)" : "";
@@ -303,11 +298,10 @@ export default function Reports({
           </div>
 
           <div className={s.group}>
-            <label className={s.label}>Start date</label>
-            <input
-              type="date"
+            <label className={s.label} htmlFor="report-start">Start date</label>
+            <CalendarDateInput id="report-start"
               value={start}
-              onChange={(e) => { if (e.target.value) setStart(e.target.value); }}
+              onChange={value => { if (value) setStart(value); }}
               className={s.input}
             />
           </div>
@@ -322,7 +316,7 @@ export default function Reports({
         </div>
 
         {/* Breakdowns */}
-        <div className={s.preview}>
+        <div className={s.preview} role="region" aria-label="Report preview" tabIndex={0}>
           <div className={s.kpis}>
             {metrics.map(([name, value]) => (
               <div className={s.kpi} key={name}>

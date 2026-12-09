@@ -345,7 +345,7 @@ async function getAssignedTasks(req, res) {
   try {
     const taskQuery = `SELECT 
        t.task_id, t.task_title, t.task_note, t.task_buffertime,
-    t.task_duration, t.task_all_day, t.task_repeat, t.series_id, t.repeat_until,
+    t.task_duration, t.task_all_day, t.task_repeat, t.series_id, DATE_FORMAT(t.repeat_until, '%Y-%m-%d') AS repeat_until,
     t.location_id, 
     t.custom_location_address, t.custom_location_latitude, t.custom_location_longitude,
 
@@ -455,8 +455,12 @@ async function updateAssignedTask(req, res) {
     custom_location_latitude,
     custom_location_longitude,
     task_repeat: reqTaskRepeat,
-    repeat_until: reqRepeatUntil,
+    repeat_until: submittedUntil,
   } = req.body;
+
+  // Current clients send a date only for an intentional recurrence edit.
+  // Older clients can echo a timestamp from the listing; it is not an edit.
+  const reqRepeatUntil = /^\d{4}-\d{2}-\d{2}$/.test(submittedUntil) ? submittedUntil : undefined;
 
   try {
     // 1) Load the current state 
@@ -530,7 +534,7 @@ WHERE t.task_id = ? AND t.email = ?
 
     // Basic validation for repeat_until vs start_date
     if (
-      reqRepeatUntil &&
+      reqRepeatUntil && reqRepeatUntil !== repeat_until &&
       toUTCDate(reqRepeatUntil) < toUTCDate(newStartDateStr)
     ) {
       return res.status(400).json({

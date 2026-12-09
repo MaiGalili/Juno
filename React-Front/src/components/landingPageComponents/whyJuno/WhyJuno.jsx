@@ -1,5 +1,5 @@
 // WhyJuno.jsx
-import React, { useState } from "react";
+import React from "react";
 import WhyJunoBox from "./WhyJunoBox";
 import styles from "./whyJuno.module.css";
 

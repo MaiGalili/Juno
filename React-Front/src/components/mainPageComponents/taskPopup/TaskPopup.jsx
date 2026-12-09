@@ -1,3 +1,4 @@
+import CalendarDateInput from "../../CalendarDateInput";
 import ModalFrame from "../../ModalFrame.jsx";
 //components/mainPageComponents/taskPopup/TaskPopup.jsx
 import React, { useState, useEffect } from "react";
@@ -52,14 +53,13 @@ export default function TaskPopup({
   const [useFavorite, setUseFavorite] = useState(true);
   const [taskRepeat, setTaskRepeat] = useState("none");
   const [repeatUntil, setRepeatUntil] = useState("");
-  const [selectedLocationId, setSelectedLocationId] = useState(null);
-  const [pickedSuggestion, setPickedSuggestion] = useState(false);
 
   //  UI feedback / confirmation / series-scope controls
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [statusType, setStatusType] = useState("");
   const [confirmAction, setConfirmAction] = useState(null);
+  const [confirmLabel, setConfirmLabel] = useState("");
   const [confirmMessage, setConfirmMessage] = useState("");
   const [showRepeatPopup, setShowRepeatPopup] = useState(false);
   const [repeatPopupAction, setRepeatPopupAction] = useState(""); // "delete" or "edit"
@@ -136,7 +136,7 @@ export default function TaskPopup({
       setNote(task?.task_note || "");
       setDuration(task?.task_duration || "");
       setTaskRepeat(task?.task_repeat || "none");
-      setRepeatUntil(task?.repeat_until || "");
+      setRepeatUntil(toInputDateString(task?.repeat_until));
 
       // Categories
       if (Array.isArray(task?.categories)) {
@@ -262,10 +262,8 @@ export default function TaskPopup({
   // When user edits any start fields, clear due date/time (becomes an assigned task)
   useEffect(() => {
     if (startDate || startTime || endTime) {
-      if (dueDate || dueTime) {
-        setDueDate("");
-        setDueTime("");
-      }
+      setDueDate("");
+      setDueTime("");
     }
   }, [startDate, startTime, endTime]);
 
@@ -380,6 +378,7 @@ export default function TaskPopup({
       setRepeatPopupAction("delete");
       setShowRepeatPopup(true);
     } else {
+      setConfirmLabel("Delete task");
       setConfirmMessage("Are you sure you want to delete this task?");
       setConfirmAction(() => handleDeleteConfirmed);
     }
@@ -397,6 +396,7 @@ export default function TaskPopup({
       setRepeatPopupAction("edit");
       setShowRepeatPopup(true);
     } else {
+      setConfirmLabel("Save changes");
       setConfirmMessage("Are you sure you want to save changes?");
       setConfirmAction(() => handleUpdateConfirmed);
     }
@@ -610,7 +610,7 @@ export default function TaskPopup({
             due_time: dueTime || null,
             buffer_time: toHHMMSS(bufferTime),
             task_repeat: taskRepeat,
-            repeat_until: repeatUntil || null,
+            repeat_until: repeatUntil !== toInputDateString(task?.repeat_until) || taskRepeat !== task?.task_repeat ? repeatUntil || null : undefined,
           }
         : {
             title,
@@ -629,7 +629,7 @@ export default function TaskPopup({
             custom_location_longitude: !useFavorite ? customCoords.lng : null,
             buffer_time: toHHMMSS(bufferTime),
             task_repeat: taskRepeat,
-            repeat_until: repeatUntil || null,
+            repeat_until: repeatUntil !== toInputDateString(task?.repeat_until) || taskRepeat !== task?.task_repeat ? repeatUntil || null : undefined,
           };
 
       const res = await fetch(endpoint, {
@@ -769,18 +769,12 @@ export default function TaskPopup({
               </label>
               <label>
                 Start Date:
-                <input
-                  type="date"
-                  value={toInputDateString(startDate)}
-                  onChange={(e) => setStartDate(e.target.value)}
+                <CalendarDateInput value={toInputDateString(startDate)} onChange={setStartDate}
                 />
               </label>
               <label>
                 End Date:
-                <input
-                  type="date"
-                  value={toInputDateString(endDate)}
-                  onChange={(e) => setEndDate(e.target.value)}
+                <CalendarDateInput value={toInputDateString(endDate)} onChange={setEndDate}
                 />
               </label>
               {!allDay && (
@@ -848,10 +842,7 @@ export default function TaskPopup({
               {taskRepeat !== "none" && (
                 <label>
                   Repeat Until:
-                  <input
-                    type="date"
-                    value={toInputDateString(repeatUntil)}
-                    onChange={(e) => setRepeatUntil(e.target.value)}
+                  <CalendarDateInput value={toInputDateString(repeatUntil)} onChange={setRepeatUntil}
                   />
                 </label>
               )}
@@ -859,10 +850,7 @@ export default function TaskPopup({
               {/* Choosing due date/time switches UI to waiting mode (mutually exclusive) */}
               <label>
                 Due Date:
-                <input
-                  type="date"
-                  value={toInputDateString(dueDate)}
-                  onChange={(e) => setDueDate(e.target.value)}
+                <CalendarDateInput value={toInputDateString(dueDate)} onChange={setDueDate}
                 />
               </label>
               <label>
@@ -981,7 +969,6 @@ export default function TaskPopup({
                     setEndDate(sug.endDate);
                     setStartTime(sug.startTime || "");
                     setEndTime(sug.endTime || "");
-                    setPickedSuggestion(true);
                   }}
                 />
               )}
@@ -1009,7 +996,7 @@ export default function TaskPopup({
                       className={styles.updateButton}
                       onClick={handleUpdate}
                     >
-                      Update
+                      Save changes
                     </button>
 
                     {/* Export current task to PDF */}
@@ -1039,7 +1026,7 @@ export default function TaskPopup({
       {/* Confirm simple actions (non-series) */}
       {confirmAction && (
         <ConfirmModal
-          message={confirmMessage}
+          message={confirmMessage} confirmLabel={confirmLabel}
           onConfirm={confirmAction}
           onCancel={() => setConfirmAction(null)}
         />

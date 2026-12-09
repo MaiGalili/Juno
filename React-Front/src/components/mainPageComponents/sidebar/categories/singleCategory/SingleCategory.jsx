@@ -70,18 +70,6 @@ export default function SingleCategory({
     });
   };
 
-  // ---- color change flow ----
-  const handlePickColor = (newColor) => {
-    setShowMenu(false);
-    if (!newColor || newColor === color) return;
-    openConfirm(`Change color of "${name}"?`, async () => {
-      try {
-        await onColorChange(id, newColor);
-      } finally {
-        closeConfirm();
-      }
-    });
-  };
 
   return (
     <>

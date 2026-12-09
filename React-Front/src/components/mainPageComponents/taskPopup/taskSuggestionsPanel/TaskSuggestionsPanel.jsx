@@ -117,6 +117,7 @@ export default function TaskSuggestionsPanel({
     fetchSuggestions();
     return () => abort.abort();
   }, [
+    userEmail,
     canQuery,
     isPastDue,
     duration,

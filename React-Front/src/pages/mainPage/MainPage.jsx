@@ -1,5 +1,5 @@
 // MainPage.jsx
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import classes from "./mainPage.module.css";
 
 // Components
@@ -33,7 +33,7 @@ function MainPage({ isLoggin, setIsLoggin }) {
   };
 
   // Fetch locations
-  const fetchLocations = async () => {
+  const fetchLocations = useCallback(async () => {
     if (!userEmail) return;
     try {
       const res = await fetch("http://localhost:8801/api/locations", {
@@ -45,10 +45,10 @@ function MainPage({ isLoggin, setIsLoggin }) {
     } catch (err) {
       console.error("Failed to load locations:", err);
     }
-  };
+  }, [userEmail]);
 
   // Fetch categories
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     if (!userEmail) return;
     try {
       const res = await fetch("http://localhost:8801/api/categories", {
@@ -60,10 +60,10 @@ function MainPage({ isLoggin, setIsLoggin }) {
     } catch (err) {
       console.error("Failed to load categories:", err);
     }
-  };
+  }, [userEmail]);
 
   // Fetch assigned tasks for the current user
-  const fetchTasks = async () => {
+  const fetchTasks = useCallback(async () => {
     if (!userEmail) return;
     try {
       const res = await fetch("http://localhost:8801/api/tasks/assigned", {
@@ -114,7 +114,7 @@ function MainPage({ isLoggin, setIsLoggin }) {
     } catch (err) {
       console.error("Failed to load tasks:", err);
     }
-  };
+  }, [userEmail]);
 
   // Fetch waiting tasks
   const fetchWaitingTasks = async () => {
@@ -158,7 +158,7 @@ function MainPage({ isLoggin, setIsLoggin }) {
       fetchLocations();
       fetchWaitingTasks();
     }
-  }, [userEmail]);
+  }, [userEmail, fetchTasks, fetchCategories, fetchLocations]);
 
   // Fetch user settings
   useEffect(() => {

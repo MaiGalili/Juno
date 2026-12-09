@@ -60,10 +60,10 @@ export default function Settings({ open, onClose, onSaved }) {
         <h2 className={styles.title}>Settings</h2>
         <div className={styles.popupBody}>
           {/* Buffer between tasks*/}
-          <label>
+          <label className={styles.field}>
             Default buffer (HH:MM)
             <input
-              type="time"
+              className={styles.input} type="time"
               step="60"
               value={form.defult_buffer}
               onChange={(e) =>
@@ -73,10 +73,10 @@ export default function Settings({ open, onClose, onSaved }) {
           </label>
 
           {/* Working day window (affects reports/suggestions) */}
-          <label>
+          <label className={styles.field}>
             Day starts at
             <input
-              type="time"
+              className={styles.input} type="time"
               step="60"
               value={form.start_day_time}
               onChange={(e) =>
@@ -85,10 +85,10 @@ export default function Settings({ open, onClose, onSaved }) {
             />
           </label>
 
-          <label>
+          <label className={styles.field}>
             Day ends at
             <input
-              type="time"
+              className={styles.input} type="time"
               step="60"
               value={form.end_day_time}
               onChange={(e) =>

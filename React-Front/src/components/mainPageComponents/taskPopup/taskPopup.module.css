@@ -137,3 +137,7 @@
   .popup { padding: 16px; }
   .buttons, .actions { flex-wrap: wrap; gap: 6px; }
 }
+
+.buttons button.updateButton { background: #65558f; color: white; font-weight: 600; }
+.buttons button.secondaryButton { background: white; border: 1px solid #65558f; color: #514472; }
+.popupBody :global(.react-datepicker-wrapper) { display: block; width: 100%; }

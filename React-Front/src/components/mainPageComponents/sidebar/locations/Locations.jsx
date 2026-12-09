@@ -1,5 +1,5 @@
 // components/mainPageComponents/sidebar/locations/Locations.jsx
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import SingleLocation from "./singleLocation/SingleLocation";
 import AddressInput from "./AddressInput";
 import EditLocationModal from "./EditLocationModal";

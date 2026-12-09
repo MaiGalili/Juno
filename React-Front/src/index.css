@@ -195,3 +195,5 @@ a {
 
 body { font-family: "Segoe UI", Arial, sans-serif; }
 button, input, textarea, select { font-family: inherit; }
+
+.rbc-month-view .rbc-off-range { color: #575561; }

@@ -23,7 +23,7 @@ export default function Sidebar({
     <aside className={styles.sidebar}>
       {/* Date picker for selecting a day */}
       <div className={styles.datePickerWrapper}>
-        <DatePicker selected={selectedDate} onChange={setSelectedDate} inline />
+        <DatePicker calendarStartDay={0} selected={selectedDate} onChange={setSelectedDate} inline />
       </div>
       {/* Buttons for generating reports and creating a new task */}
       <div className={styles.buttons}>
