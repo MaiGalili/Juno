@@ -157,7 +157,9 @@ export function calendarWithTravel(tasks, trips) {
     const minutes = Math.ceil(trip.duration_seconds / 60);
     const start = new Date(+trip.arrival - minutes * 60000);
     const label = (trip.status === "ESTIMATED" ? "Est. travel " : "Travel ") + minutes + " min";
-    const prefix = label + " - Leave at ";
+    const detail = trip.source === "standard_route" ? " (standard route, without traffic)" :
+      trip.source === "previous_route" ? " (previous route estimate)" : "";
+    const prefix = label + detail + " - Leave at ";
     const title = prefix + format(start, "HH:mm") + " for " + target.title +
       (trip.previous && start < trip.previous.end ? " - overlaps previous task" : "");
     segments.push({ id: "trip-" + target.id, start, end: trip.arrival, title, travelLabel: label, travelTo: target });

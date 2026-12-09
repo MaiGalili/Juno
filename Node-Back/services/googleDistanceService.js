@@ -4,6 +4,8 @@ const { reserveTravelRequests } = require("./googleQuota");
 
 const cache = new Map();
 const ttlMs = 5 * 60 * 1000;
+const previousRoutes = new Map();
+const pending = new Map();
 const speeds = { driving: 35, walking: 5, bicycling: 15, transit: 25 };
 const unknown = { distance_meters: null, duration_seconds: null, status: "UNKNOWN" };
 
@@ -25,42 +27,62 @@ async function travelLeg(from, to, mode = "driving", departSec = Date.now() / 10
   if (from.lat === to.lat && from.lng === to.lng) return { distance_meters: 0, duration_seconds: 0, status: "OK" };
   if (!Object.hasOwn(speeds, mode)) mode = "driving";
   const now = Date.now();
-  if (Number.isFinite(arrivalSec)) {
-    if (arrivalSec < now / 1000) return estimate(from, to, mode);
-    departSec = arrivalSec - estimate(from, to, mode).duration_seconds;
+  const routeKey = [from.lat, from.lng, to.lat, to.lng, mode].join("|");
+  const previous = previousRoutes.get(routeKey);
+  const fallback = previous && now - previous.time < 86400000
+    ? { ...previous.result, status: "ESTIMATED", source: "previous_route" } : unknown;
+  const hasArrival = Number.isFinite(arrivalSec);
+  const past = hasArrival && arrivalSec <= now / 1000;
+  // Driving traffic predictions require a future departure. A past trip can still use road routing.
+  const timedDrive = mode === "driving" && !past;
+  const transit = mode === "transit";
+  if (timedDrive && hasArrival) {
+    const seed = previous?.result.duration_seconds ?? estimate(from, to, mode).duration_seconds;
+    departSec = arrivalSec - seed;
   }
   const departure = Math.max(Math.floor(departSec), Math.floor(now / 1000) + 60);
-  const key = [from.lat, from.lng, to.lat, to.lng, mode, Math.floor(departure / 300)].join("|");
+  const time = transit && hasArrival ? Math.floor(arrivalSec) : departure;
+  const key = [routeKey, transit && hasArrival ? "arrive" : "depart",
+    timedDrive || transit ? Math.floor((hasArrival ? arrivalSec : time) / 300) : "standard"].join("|");
   const hit = cache.get(key);
   if (hit && hit.expires > now) return hit.result;
-  if (process.env.GOOGLE_TRAVEL_LIVE !== "true" || !process.env.GOOGLE_MAPS_API_KEY) return estimate(from, to, mode);
+  if (process.env.GOOGLE_TRAVEL_LIVE !== "true" || !process.env.GOOGLE_MAPS_API_KEY) return fallback;
+  if (pending.has(key)) return pending.get(key);
 
-  const params = new URLSearchParams({
-    origins: from.lat + "," + from.lng,
-    destinations: to.lat + "," + to.lng,
-    mode,
-    key: process.env.GOOGLE_MAPS_API_KEY,
-  });
-  if (mode === "driving" || mode === "transit") params.set("departure_time", String(departure));
-  let result;
-  try {
-    if (!await reserveTravelRequests()) return estimate(from, to, mode);
-    const response = await fetch("https://maps.googleapis.com/maps/api/distancematrix/json?" + params, { timeout: 5000 });
-    if (!response.ok) return estimate(from, to, mode);
-    const data = await response.json();
-    const el = data.rows?.[0]?.elements?.[0];
-    if (["ZERO_RESULTS", "NOT_FOUND", "MAX_ROUTE_LENGTH_EXCEEDED"].includes(el?.status)) return unknown;
-    const meters = el?.distance?.value;
-    const seconds = el?.duration_in_traffic?.value ?? el?.duration?.value;
-    if (data.status !== "OK" || el?.status !== "OK" || !Number.isFinite(meters) || meters < 0 ||
-        !Number.isFinite(seconds) || seconds < 0) return estimate(from, to, mode);
-    result = { distance_meters: meters, duration_seconds: seconds, status: "OK" };
-  } catch {
-    return estimate(from, to, mode);
+  async function load() {
+    const params = new URLSearchParams({
+      origins: from.lat + "," + from.lng, destinations: to.lat + "," + to.lng,
+      mode, key: process.env.GOOGLE_MAPS_API_KEY,
+    });
+    if (timedDrive || transit) params.set(transit && hasArrival ? "arrival_time" : "departure_time", String(time));
+    try {
+      if (!await reserveTravelRequests()) return fallback;
+      const response = await fetch("https://maps.googleapis.com/maps/api/distancematrix/json?" + params, { timeout: 5000 });
+      if (!response.ok) return fallback;
+      const data = await response.json();
+      const el = data.rows?.[0]?.elements?.[0];
+      if (["ZERO_RESULTS", "NOT_FOUND", "MAX_ROUTE_LENGTH_EXCEEDED"].includes(el?.status)) return unknown;
+      const meters = el?.distance?.value;
+      const seconds = el?.duration_in_traffic?.value ?? el?.duration?.value;
+      if (data.status !== "OK" || el?.status !== "OK" || !Number.isFinite(meters) || meters < 0 ||
+          !Number.isFinite(seconds) || seconds < 0) return fallback;
+      const result = { distance_meters: meters, duration_seconds: seconds, status: "OK",
+        source: el.duration_in_traffic ? "traffic" : transit ? "timetable" : "standard_route" };
+      if (cache.size >= 2000) cache.delete(cache.keys().next().value);
+      if (previousRoutes.size >= 2000) previousRoutes.delete(previousRoutes.keys().next().value);
+      cache.set(key, { expires: now + ttlMs, result });
+      previousRoutes.set(routeKey, { time: now, result });
+      return result;
+    } catch {
+      return fallback;
+    }
   }
-  if (cache.size >= 2000) cache.delete(cache.keys().next().value);
-  cache.set(key, { expires: now + ttlMs, result });
-  return result;
+  pending.set(key, load());
+  try {
+    return await pending.get(key);
+  } finally {
+    pending.delete(key);
+  }
 }
 
 module.exports = { travelLeg };

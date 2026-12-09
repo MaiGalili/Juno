@@ -32,8 +32,8 @@ const endOfRange = (start, kind) => {
 
 
 // Client-side CSV builder
-function downloadCSV(filename, rows) {
-  const header = Object.keys(rows[0] || {}).join(",");
+function downloadCSV(filename, rows, columns = Object.keys(rows[0] || {})) {
+  const header = columns.join(",");
   const body = rows
     .map((r) =>
       Object.values(r)
@@ -224,7 +224,8 @@ export default function Reports({
         endDate,
         "yyyyMMdd"
       )}.csv`,
-      taskRows()
+      taskRows(),
+      ["title", "start", "end", "duration_min", "categories", "location", "note"]
     );
   };
 

@@ -10,8 +10,7 @@ import CalendarMain from "../../components/mainPageComponents/calendarMain/Calen
 import TaskPopup from "../../components/mainPageComponents/taskPopup/TaskPopup";
 import Reports from "../../components/mainPageComponents/sidebar/reports/Reports";
 
-function MainPage({ isLoggin, setIsLoggin }) {
-  const [userEmail, setUserEmail] = useState(null);
+function MainPage({ userEmail, setIsLoggin }) {
   const [showPopup, setShowPopup] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -130,25 +129,6 @@ function MainPage({ isLoggin, setIsLoggin }) {
       console.error("Failed to load waiting tasks:", err);
     }
   };
-
-  // Check session and get user email on mount
-  useEffect(() => {
-    const fetchSession = async () => {
-      try {
-        const res = await fetch("http://localhost:8801/api/auth/getSession", {
-          credentials: "include",
-        });
-        const data = await res.json();
-        if (data.userEmail) {
-          setUserEmail(data.userEmail);
-        }
-      } catch (err) {
-        console.error("Failed to fetch session:", err);
-      }
-    };
-
-    fetchSession();
-  }, []);
 
   // Fetch tasks once user email is available
   useEffect(() => {

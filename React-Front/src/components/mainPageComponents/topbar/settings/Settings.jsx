@@ -14,41 +14,63 @@ export default function Settings({ open, onClose, onSaved }) {
   });
   const [locations, setLocations] = useState([]);
 
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
   // Load settings + locations only when the modal opens.
   useEffect(() => {
     if (!open) return;
+    let active = true;
+    setReady(false);
+    setError("");
     (async () => {
       const s = await fetch("http://localhost:8801/api/users/settings", {
         credentials: "include",
       }).then((r) => r.json());
-      if (s?.success) {
-        setForm({
-          defult_buffer: s.defult_buffer?.slice(0, 5) || "00:10",
-          start_day_time: s.start_day_time?.slice(0, 5) || "08:00",
-          end_day_time: s.end_day_time?.slice(0, 5) || "21:00",
-          waiting_list_max: s.waiting_list_max ?? 10,
-          default_location_id: s.default_location_id ?? "",
-          travel_mode: s.travel_mode || "driving",
-        });
-      }
+      if (!active) return;
+      if (!s?.success) throw new Error("Could not load settings.");
+      setForm({
+        defult_buffer: s.defult_buffer?.slice(0, 5) || "00:10",
+        start_day_time: s.start_day_time?.slice(0, 5) || "08:00",
+        end_day_time: s.end_day_time?.slice(0, 5) || "21:00",
+        waiting_list_max: s.waiting_list_max ?? 10,
+        default_location_id: s.default_location_id ?? "",
+        travel_mode: s.travel_mode || "driving",
+      });
       const loc = await fetch("http://localhost:8801/api/locations", {
         credentials: "include",
       }).then((r) => r.json());
       // Server may return plain array or {data: [...]}
-      setLocations(Array.isArray(loc) ? loc : loc?.data || []);
-    })();
+      if (!active) return;
+      if (!Array.isArray(loc) && !Array.isArray(loc?.data)) throw new Error("Could not load locations.");
+      setLocations(Array.isArray(loc) ? loc : loc.data);
+      setReady(true);
+    })().catch(() => {
+      if (active) setError("Could not load settings. Close and reopen to retry.");
+    });
+    return () => { active = false; };
   }, [open]);
 
   // Persist changes
   const save = async () => {
-    const res = await fetch("http://localhost:8801/api/users/settings", {
-      method: "PUT",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    }).then((r) => r.json());
-    if (res?.success) { onSaved?.({ ...form, default_location_id: form.default_location_id || null }); onClose(); }
-    else alert(res?.message || "Save failed");
+    if (!ready || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch("http://localhost:8801/api/users/settings", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      }).then((r) => r.json());
+      if (res?.success) { onSaved?.({ ...form, default_location_id: form.default_location_id || null }); onClose(); }
+      else setError(res?.message || "Could not save settings.");
+    } catch {
+      setError("Could not save settings. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!open) return null;
@@ -155,6 +177,7 @@ export default function Settings({ open, onClose, onSaved }) {
           </label>
         </div>
 
+        {error && <p role="alert">{error}</p>}
         <div className={styles.buttons}>
           <button
             className={`${styles.button} ${styles.buttonCancel}`}
@@ -164,6 +187,7 @@ export default function Settings({ open, onClose, onSaved }) {
           </button>
           <button
             className={`${styles.button} ${styles.buttonSave}`}
+            disabled={!ready || saving}
             onClick={save}
           >
             Save

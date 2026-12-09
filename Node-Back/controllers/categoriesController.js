@@ -72,10 +72,11 @@ async function deleteCategory(req, res) {
   }
 
   try {
-    await db
+    const [result] = await db
       .promise()
       .query("DELETE FROM category WHERE category_id = ? AND user_email = ?", [category_id, user_email]);
 
+    if (!result.affectedRows) return res.status(404).json({ success: false, message: "Category not found." });
     res.json({ success: true, message: "Category deleted" });
   } catch (error) {
     console.error("Error deleting category:", error);
@@ -95,13 +96,14 @@ async function updateCategory(req, res) {
   }
 
   try {
-    await db
+    const [result] = await db
       .promise()
       .query(
         `UPDATE category SET category_name = ?, category_color = ? WHERE category_id = ? AND user_email = ?`,
         [new_name.trim(), new_color, category_id, user_email]
       );
 
+    if (!result.affectedRows) return res.status(404).json({ success: false, message: "Category not found." });
     res.json({ success: true, message: "Category updated" });
   } catch (error) {
     console.error("Error updating category:", error);

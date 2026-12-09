@@ -30,7 +30,7 @@ function App() {
       .finally(() => setLoading(false)); // Stop loading either way
   }, []);
 
-  const isLoggin = userEmail !== null; // Boolean: is the user logged in
+  const isLoggin = Boolean(userEmail); // Boolean: is the user logged in
 
   return (
     <BrowserRouter>

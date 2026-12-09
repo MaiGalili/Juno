@@ -34,7 +34,7 @@ export default function LoginBox({ onSwitch, setIsLoggin }) {
 
       if (data.success) {
         //Login successful
-        setIsLoggin(data.userEmail); // Set the logged-in user's email
+        setIsLoggin(data.userEmail || email.trim()); // Set the logged-in user's email
         navigate("/calendar"); //Redirect to calendar
       } else {
 

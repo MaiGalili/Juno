@@ -1,5 +1,6 @@
 // components/mainPageComponents/sidebar/locations/Locations.jsx
 import React, { useState } from "react";
+import ConfirmModal from "../../../ConfirmModal";
 import SingleLocation from "./singleLocation/SingleLocation";
 import AddressInput from "./AddressInput";
 import EditLocationModal from "./EditLocationModal";
@@ -21,11 +22,18 @@ export default function Locations({ userLocations = [], fetchLocations }) {
     lng: null,
   });
 
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [addError, setAddError] = useState("");
+
   // Create a new location
   const handleAdd = async () => {
     const trimmedName = newLocationName.trim();
     const trimmedAddress = newLocationAddress.trim();
-    if (!trimmedName || !trimmedAddress) return;
+    setAddError("");
+    if (!trimmedName || !trimmedAddress) {
+      setAddError("Enter a location name and address.");
+      return;
+    }
 
     try {
       const res = await fetch(
@@ -53,10 +61,10 @@ export default function Locations({ userLocations = [], fetchLocations }) {
         setNewLocationCoords({ lat: null, lng: null });
         setNewLocationIcon("📍");
       } else {
-        alert(data.message);
+        setAddError(data.message || "Could not add this location.");
       }
     } catch (err) {
-      console.error("Failed to add location:", err);
+      setAddError("Could not save this location. Check your connection and try again.");
     }
   };
 
@@ -184,12 +192,25 @@ export default function Locations({ userLocations = [], fetchLocations }) {
             icon={loc.icon}
             color={loc.color}
             onEdit={handleEdit}
-            onDelete={handleDelete}
+            onDelete={() => setPendingDelete(loc)}
             onIconChange={handleIconChange}
             onColorChange={handleColorChange}
           />
         ))}
       </ul>
+
+      {pendingDelete && (
+        <ConfirmModal
+          message={`Delete "${pendingDelete.location_name}" from your saved locations? Tasks using it will lose their location.`}
+          confirmLabel="Delete location"
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const id = pendingDelete.location_id;
+            setPendingDelete(null);
+            handleDelete(id);
+          }}
+        />
+      )}
 
       {/* Add-location form */}
       <div className={styles.addForm}>
@@ -229,6 +250,7 @@ export default function Locations({ userLocations = [], fetchLocations }) {
           </select>
         </label>
 
+        {addError && <p role="alert">{addError}</p>}
         <button onClick={handleAdd}>Add</button>
       </div>
 
