@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { Routes, Route, BrowserRouter, Navigate } from "react-router-dom";
 
 // Page components
+import AccessibilityMenu from "./components/AccessibilityMenu";
 import LandingPage from "./pages/landingPage/LandingPage.jsx";
 import Calendar from "./pages/mainPage/MainPage.jsx";
 import Error404 from "./pages/error404/Error404.jsx";
@@ -70,6 +71,7 @@ function App() {
           </Routes>
         )}
       </div>
+      <AccessibilityMenu />
     </BrowserRouter>
   );
 }

@@ -141,3 +141,27 @@
 .buttons button.updateButton { background: #65558f; color: white; font-weight: 600; }
 .buttons button.secondaryButton { background: white; border: 1px solid #65558f; color: #514472; }
 .popupBody :global(.react-datepicker-wrapper) { display: block; width: 100%; }
+
+.popup { position: relative; width: min(640px, 96vw); max-height: 92dvh; padding: clamp(16px, 3vw, 28px); border: 1px solid #d5cee5; border-radius: 18px; box-shadow: 0 18px 55px #20153540; }
+.popup h2 { margin: 0; color: #30253e; font: 650 1.45rem/1.25 inherit; font-size: 1.45rem; font-weight: 650; }
+.popupBody { min-height: 0; padding: 4px; }
+.popupBody form { display: grid; gap: .8rem; }
+.popup label { gap: .15rem; }
+.popup input:not([type=checkbox]), .popup select, .popup textarea { width: 100%; min-width: 0; min-height: 40px; border-color: #aaa2b6; border-radius: 8px; }
+.modes { display: flex; padding: 3px; background: #f1eef5; border-radius: 10px; }
+.modes button { flex: 1; min-height: 40px; background: transparent; color: #463957; border: none; border-radius: 8px; font-weight: 600; }
+.modes button[aria-pressed=true] { background: #574472; color: white; }
+.timeFields, .locationRow, .dateFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 135px),1fr)); gap: .7rem; }
+.locationRow { grid-template-columns: 2fr 1fr; }
+.timeFields > *, .locationRow > *, .dateFields > * { min-width: 0; }
+.extras { display: flex; flex-wrap: wrap; gap: .5rem; }
+.extras details[open] { flex-basis: 100%; }
+.extras summary, .more summary { cursor: pointer; padding: .45rem .7rem; color: #513e70; border-radius: .5rem; background: #f3eff7; }
+.more { position: absolute; top: 1rem; right: 1.25rem; z-index: 2; text-align: right; }
+.more summary { display: inline-block; font-weight: 700; }
+.more[open] { background: white; border: 1px solid #d5cee5; border-radius: 8px; padding: 4px; }
+.travelPreview { margin: 0; padding: .65rem .85rem; background: #edf4f2; color: #23463f; border-radius: 8px; }
+.buttons { position: sticky; bottom: 0; background: white; padding: .65rem 0 .2rem; gap: .4rem; justify-content: flex-end; border-top: 1px solid #e2dce9; }
+.buttons button { flex: 0 1 auto; padding: 0 .95rem; margin: 0; }
+.buttons .deleteButton { order: -1; margin-right: auto; color: #94302b; background: white; }
+@media (max-width: 480px) { .locationRow { grid-template-columns: 1fr; } }

@@ -7,6 +7,7 @@ import ConfirmModal from "../../ConfirmModal";
 import AddressInput from "../sidebar/locations/AddressInput";
 import RepeatActionPopup from "./RepeatActionPopup/RepeatActionPopup";
 import TaskSuggestionsPanel from "./taskSuggestionsPanel/TaskSuggestionsPanel";
+import TravelPreview from "./TravelPreview";
 import SaveAsPDF from "./SaveAsPDF/SaveAsPDF";
 
 const UI_LOCALE = "en-GB";
@@ -35,6 +36,7 @@ export default function TaskPopup({
   // Form state (covers both assigned & waiting fields)
   const [title, setTitle] = useState("");
   const [blocksTime, setBlocksTime] = useState(false);
+  const [finding, setFinding] = useState(Boolean(task?.task_duedate));
   const [allDay, setAllDay] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -92,6 +94,7 @@ export default function TaskPopup({
         const data = await res.json();
         if (data.success) {
           setUserSettings({
+            ...data,
             defult_buffer: hhmmFromHHMMSS(data.defult_buffer) || "00:10",
             start_day_time: data.start_day_time || "08:00:00",
             end_day_time: data.end_day_time || "21:00:00",
@@ -108,6 +111,7 @@ export default function TaskPopup({
   // Reset form when switching between create/edit or when task changes
   // Also maps existing task shape to form fields (including categories & location)
   useEffect(() => {
+    setFinding(Boolean(task?.task_duedate));
     if (!isEdit) {
       // Fresh form for create
       setBlocksTime(false);
@@ -245,27 +249,20 @@ export default function TaskPopup({
     statusMessage,
   ]);
 
-  // When user chooses a due date, clear all start fields (becomes a waiting task)
-  useEffect(() => {
-    if (dueDate) {
-      // only clear if user actually switched to a waiting task
+  function changeScheduleMode(find) {
+    if (finding === find) return;
+    setFinding(find);
+    setError("");
+    if (find) {
+      setDueDate(startDate);
       setAllDay(false);
-      setStartDate("");
-      setEndDate("");
-      setStartTime("");
-      setEndTime("");
-      setTaskRepeat("none");
-      setRepeatUntil("");
+      setStartDate(""); setEndDate("");
+      setStartTime(""); setEndTime("");
+    } else {
+      setStartDate(dueDate);
+      setDueDate(""); setDueTime("");
     }
-  }, [dueDate]);
-
-  // When user edits any start fields, clear due date/time (becomes an assigned task)
-  useEffect(() => {
-    if (startDate || startTime || endTime) {
-      setDueDate("");
-      setDueTime("");
-    }
-  }, [startDate, startTime, endTime]);
+  }
 
   // Time helpers
   const toTime = (str) => {
@@ -306,14 +303,6 @@ export default function TaskPopup({
   }
 
   // Derived flags used for rendering and update logic
-  const isWaitingUI = React.useMemo(() => {
-    const isExistingWaiting =
-      !!task?.task_duedate && !task?.task_start_date && !task?.task_start_time;
-    const isNewWaiting =
-      !isEdit && !!dueDate && !startDate && !startTime && !endTime;
-    return isExistingWaiting || isNewWaiting;
-  }, [isEdit, task, dueDate, startDate, startTime, endTime]);
-
   const isAssignedUI = React.useMemo(() => {
     return !!(
       task?.task_start_date ||
@@ -328,6 +317,8 @@ export default function TaskPopup({
   const validate = () => {
     if (durationDraft !== null && !/^\d{1,3}:[0-5]\d$/.test(durationDraft)) return "Enter duration in hours and minutes (HH:MM).";
     if (!allDay && duration && toTime(duration) === 0) return "Duration must be greater than zero.";
+    if (finding && isRepeatingTask) return "Choose a suggested time to reschedule this recurring task.";
+    if (!finding && !allDay && (!startTime || !endTime)) return "Enter a start or end time and the duration.";
     if (!startDate && !dueDate) return "Please select a date or due date.";
     if (startDate && endDate && (endDate < startDate || (!allDay && startTime && endTime && !duration)))
       return "The end must be on or after the start.";
@@ -379,7 +370,7 @@ export default function TaskPopup({
       setShowRepeatPopup(true);
     } else {
       setConfirmLabel("Delete task");
-      setConfirmMessage("Are you sure you want to delete this task?");
+      setConfirmMessage(`Delete “${task.task_title}” (${toInputDateString(task.task_start_date || task.task_duedate)})?`);
       setConfirmAction(() => handleDeleteConfirmed);
     }
   };
@@ -470,25 +461,12 @@ export default function TaskPopup({
           due_time: dueTime || null,
         };
 
-        const createRes = await fetch(
-          "http://localhost:8801/api/tasks/create/waiting",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify(convertBody),
-          }
-        );
+        const createRes = await fetch(`http://localhost:8801/api/tasks/assigned/${task.task_id}/move-to-waiting`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          credentials: "include", body: JSON.stringify(convertBody),
+        });
         const createJson = await createRes.json();
-
         if (createRes.ok && createJson?.success) {
-          await fetch(
-            `http://localhost:8801/api/tasks/delete/${task.task_id}`,
-            {
-              method: "DELETE",
-              credentials: "include",
-            }
-          );
           await fetchTasks();
           onSave?.(createJson);
           onClose?.();
@@ -551,37 +529,7 @@ export default function TaskPopup({
           return;
         }
 
-        // Fallback: create assigned + delete old waiting
-        const createRes = await fetch(
-          "http://localhost:8801/api/tasks/create/assigned",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify(promoteBody),
-          }
-        );
-        const createJson = await createRes.json();
-
-        if (createRes.ok && createJson?.success) {
-          await fetch(
-            `http://localhost:8801/api/tasks/delete/${task.task_id}`,
-            {
-              method: "DELETE",
-              credentials: "include",
-            }
-          );
-          await fetchTasks();
-          onSave?.(createJson);
-          onClose?.();
-          return;
-        }
-
-        setStatusMessage(
-          (result && result.message) ||
-            createJson.message ||
-            "Failed to assign waiting task"
-        );
+        setStatusMessage(result?.message || "Failed to assign waiting task");
         setStatusType("error");
         return;
       }
@@ -684,7 +632,7 @@ export default function TaskPopup({
       custom_location_longitude: !useFavorite ? customCoords.lng : null,
     };
 
-    const isWaitingTask = dueDate && !startDate && !startTime && !endTime;
+    const isWaitingTask = finding;
     const endpoint = isEdit
       ? `http://localhost:8801/api/tasks/${task.task_id}`
       : isWaitingTask
@@ -744,6 +692,14 @@ export default function TaskPopup({
     <div className={styles.popupWrapper} lang={UI_LOCALE}>
       <div className={styles.popup}>
         <h2>{isEdit ? "Edit Task" : "Create Task"}</h2>
+        {isEdit && <details className={styles.more}><summary aria-label="More task actions">···</summary>                    {/* Export current task to PDF */}
+                    <SaveAsPDF
+                      task={task}
+                      userCategories={userCategories}
+                      userLocations={userLocations}
+                      className={styles.secondaryButton}
+                    />
+</details>}
         {!settingsLoaded ? (
           <div>Loading user settings...</div>
         ) : (
@@ -759,6 +715,12 @@ export default function TaskPopup({
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </label>
+              <div className={styles.modes} role="group" aria-label="Scheduling method">
+                {[["Set a time", false], ["Find a time", true]].map(([label, find]) => (
+                  <button key={label} type="button" aria-pressed={finding === find} onClick={() => changeScheduleMode(find)}>{label}</button>
+                ))}
+              </div>
+{!finding && <>
               <label>
                 All Day:
                 <input
@@ -777,7 +739,9 @@ export default function TaskPopup({
                 <CalendarDateInput value={toInputDateString(endDate)} onChange={setEndDate}
                 />
               </label>
-              {!allDay && (
+              </>}
+              <div className={styles.timeFields}>
+              {!finding && !allDay && (
                 <>
                   <label>
                     Start Time:
@@ -822,7 +786,72 @@ export default function TaskPopup({
                 />
               </label>}
 
-              {/* Repeat applies only to assigned tasks (has dates); BE handles series creation */}
+</div>
+              {finding && <div className={styles.timeFields}>
+              <label>
+                Due Date:
+                <CalendarDateInput value={toInputDateString(dueDate)} onChange={setDueDate}
+                />
+              </label>
+              <label>
+                Due Time:
+                <input
+                  type="time"
+                  step="60"
+                  value={dueTime}
+                  onChange={(e) => setDueTime(e.target.value)}
+                />
+              </label>
+</div>}
+              <div className={styles.locationRow}>
+                <div>Location
+                  <AddressInput favorites={userLocations} onFavorite={id => {
+                    setUseFavorite(true); setLocationId(String(id));
+                  }} value={useFavorite ? userLocations.find(l => String(l.location_id) === locationId)?.location_name || "" : customAddress}
+                    onChange={value => { setUseFavorite(false); setCustomAddress(value); }}
+                    onSelectCoords={setCustomCoords} placeholder="Anywhere · choose or search" />
+                </div>
+                {(locationId || customAddress) && !allDay && (<label>
+                Arrive early (HH:MM):
+                <input
+                  type="time"
+                  step="60"
+                  value={bufferTime}
+                  onChange={(e) => setBufferTime(e.target.value)}
+                />
+              </label>)}
+              </div>
+              {!finding && !allDay && settingsLoaded && (locationId || customAddress) && startDate && startTime && (
+                <TravelPreview tasks={tasks} taskId={task?.task_id} locations={userLocations} settings={userSettings}
+                  startDate={startDate} startTime={startTime} buffer={bufferTime} locationId={locationId}
+                  address={customAddress} coords={customCoords} />
+              )}
+              <div className={styles.extras}>
+                <details><summary>Categories{selectedCategories.length ? " (" + selectedCategories.length + ")" : ""}</summary>              <label>
+                Categories:
+                <select
+                  multiple
+                  value={selectedCategories}
+                  onChange={(e) =>
+                    setSelectedCategories(
+                      Array.from(e.target.selectedOptions, (opt) => opt.value)
+                    )
+                  }
+                >
+                  {userCategories.length === 0 ? (
+                    <option disabled>No categories available</option>
+                  ) : (
+                    userCategories.map((cat) => (
+                      <option key={cat.category_id} value={cat.category_id}>
+                        {cat.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+
+</details>
+                {!finding && <details><summary>Repeat{taskRepeat !== "none" ? " · " + taskRepeat : ""}</summary>              {/* Repeat applies only to assigned tasks (has dates); BE handles series creation */}
               <label>
                 Repeat:
                 <select
@@ -847,104 +876,8 @@ export default function TaskPopup({
                 </label>
               )}
 
-              {/* Choosing due date/time switches UI to waiting mode (mutually exclusive) */}
-              <label>
-                Due Date:
-                <CalendarDateInput value={toInputDateString(dueDate)} onChange={setDueDate}
-                />
-              </label>
-              <label>
-                Due Time:
-                <input
-                  type="time"
-                  step="60"
-                  value={dueTime}
-                  onChange={(e) => setDueTime(e.target.value)}
-                />
-              </label>
-              <label>
-                Buffer Time:
-                <input
-                  type="time"
-                  step="60"
-                  value={bufferTime}
-                  onChange={(e) => setBufferTime(e.target.value)}
-                />
-              </label>
-
-              <label>
-                Categories:
-                <select
-                  multiple
-                  value={selectedCategories}
-                  onChange={(e) =>
-                    setSelectedCategories(
-                      Array.from(e.target.selectedOptions, (opt) => opt.value)
-                    )
-                  }
-                >
-                  {userCategories.length === 0 ? (
-                    <option disabled>No categories available</option>
-                  ) : (
-                    userCategories.map((cat) => (
-                      <option key={cat.category_id} value={cat.category_id}>
-                        {cat.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-
-              {/* Location toggle: saved favorite vs custom Google address */}
-              <div role="group" aria-label="Location">
-                Location:
-                <div>
-                  <button
-                    type="button"
-                    aria-pressed={useFavorite}
-                    style={{ background: useFavorite ? "#efefef" : "#fff" }}
-                    onClick={() => setUseFavorite(true)}
-                  >
-                    Favorite
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={!useFavorite}
-                    style={{ background: !useFavorite ? "#efefef" : "#fff" }}
-                    onClick={() => setUseFavorite(false)}
-                  >
-                    Custom
-                  </button>
-                </div>
-                {useFavorite ? (
-                  <>
-                    <select
-                      aria-label="Favorite location"
-                      value={locationId}
-                      onChange={(e) => setLocationId(e.target.value)}
-                    >
-                      <option value="">Select</option>
-                      {userLocations.map((loc) => (
-                        <option
-                          key={loc.location_id}
-                          value={String(loc.location_id)}
-                        >
-                          {loc.icon} {loc.location_name}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                ) : (
-                  <AddressInput
-                    value={customAddress}
-                    onChange={(val) => setCustomAddress(val)}
-                    onSelectCoords={(coords) => setCustomCoords(coords)}
-                    placeholder="Enter an address"
-                  />
-                )}
-              </div>
-
-              <label>
+</details>}
+                <details><summary>Note{note ? " · added" : ""}</summary>              <label>
                 Note:
                 <textarea
                   value={note}
@@ -953,9 +886,12 @@ export default function TaskPopup({
                 />
               </label>
 
+</details>
+              </div>
               {/* Suggestions appear only for waiting tasks with known duration/due */}
-              {isWaitingUI && duration && dueDate && (
+              {finding && (
                 <TaskSuggestionsPanel
+                  excludeTaskId={task?.task_id}
                   userEmail={userEmail}
                   duration={toHHMMSS(duration)}
                   dueDate={toInputDateString(dueDate)}
@@ -965,6 +901,7 @@ export default function TaskPopup({
                   customAddress={!useFavorite ? customAddress : null}
                   customCoords={!useFavorite ? customCoords : null}
                   onSelectSuggestion={(sug) => {
+                    setFinding(false); setDueDate(""); setDueTime(""); setError("");
                     setStartDate(sug.startDate);
                     setEndDate(sug.endDate);
                     setStartTime(sug.startTime || "");
@@ -980,7 +917,7 @@ export default function TaskPopup({
                   Cancel
                 </button>
 
-                {!isEdit && <button type="submit">Save</button>}
+                {!isEdit && <button type="submit">{finding ? "Add to waiting list" : "Create task"}</button>}
 
                 {isEdit && (
                   <>
@@ -999,13 +936,6 @@ export default function TaskPopup({
                       Save changes
                     </button>
 
-                    {/* Export current task to PDF */}
-                    <SaveAsPDF
-                      task={task}
-                      userCategories={userCategories}
-                      userLocations={userLocations}
-                      className={styles.secondaryButton}
-                    />
                   </>
                 )}
               </div>

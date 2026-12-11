@@ -4,14 +4,21 @@ import { useJsApiLoader } from "@react-google-maps/api";
 const libraries = ["places"];
 const apiKey = process.env.REACT_APP_GOOGLE_MAPS_API_KEY;
 
-function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an address", places, loadError }) {
+function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an address", places, loadError, favorites, onFavorite }) {
   const listId = useId();
   const session = useRef(null);
   const revision = useRef(0);
   const [query, setQuery] = useState("");
-  const [options, setOptions] = useState([]);
+  const [focused, setFocused] = useState(false);
+  const [predictions, setOptions] = useState([]);
   const [active, setActive] = useState(-1);
   const [unavailable, setUnavailable] = useState(false);
+
+  const saved = focused && favorites ? favorites.filter(loc => !query ||
+    loc.location_name.toLowerCase().includes(query.toLowerCase())).map(loc => ({
+      favorite: loc.location_id, text: loc.location_name, placeId: "favorite-" + loc.location_id
+    })) : [];
+  const options = [...saved, ...predictions];
 
   function dismiss() {
     revision.current++;
@@ -45,6 +52,8 @@ function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an
 
   async function select(prediction) {
     dismiss();
+    setFocused(false);
+    if (prediction.favorite != null) { onFavorite(prediction.favorite); return; }
     const selected = revision.current;
     onChange(prediction.text.toString());
     onSelectCoords?.({ lat: null, lng: null });
@@ -74,6 +83,8 @@ function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an
         select(options[active]);
         break;
       case "Escape":
+        setFocused(false);
+        event.stopPropagation();
         dismiss();
         break;
       default:
@@ -103,7 +114,9 @@ function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an
           onChange(text);
           onSelectCoords?.({ lat: null, lng: null });
         }}
+        onFocus={() => setFocused(true)}
         onBlur={() => {
+          setFocused(false);
           setOptions([]);
           setQuery("");
           setActive(-1);
@@ -124,7 +137,7 @@ function AddressField({ value, onChange, onSelectCoords, placeholder = "Enter an
           </li>
         ))}
       </ul>
-      {options.length > 0 && <small translate="no">Google Maps</small>}
+      {predictions.length > 0 && <small translate="no">Google Maps</small>}
       {(unavailable || loadError) && <small role="status">Suggestions unavailable. You can still enter an address.</small>}
     </div>
   );

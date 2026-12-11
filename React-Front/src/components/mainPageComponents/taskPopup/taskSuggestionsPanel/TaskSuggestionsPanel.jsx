@@ -11,6 +11,7 @@ export default function TaskSuggestionsPanel({
   locationId,
   customAddress,
   customCoords,
+  excludeTaskId,
   onSelectSuggestion,
 }) {
   // Paging & fetch status
@@ -82,6 +83,7 @@ export default function TaskSuggestionsPanel({
           headers: { "Content-Type": "application/json" },
           signal: abort.signal,
           body: JSON.stringify({
+            excludeTaskId,
             userEmail,
             duration,
             dueDate,
@@ -118,6 +120,7 @@ export default function TaskSuggestionsPanel({
     return () => abort.abort();
   }, [
     userEmail,
+    excludeTaskId,
     canQuery,
     isPastDue,
     duration,

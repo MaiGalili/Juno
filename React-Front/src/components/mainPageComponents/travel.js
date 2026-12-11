@@ -98,12 +98,15 @@ export function buildTravelLegs(tasks, locMap, defaultLocationId, defaultBuffer)
   return legs;
 }
 
-export function useTravel(tasks, locations, settings) {
+export function useTravel(tasks, locations, settings, targetId) {
   const locMap = useMemo(() => new Map(locations.map(l => [String(l.location_id), l])), [locations]);
   const defaultLocationId = settings?.default_location_id;
   const mode = settings?.travel_mode || "driving";
   const defaultBuffer = settings?.defult_buffer;
-  const legs = useMemo(() => buildTravelLegs(tasks, locMap, defaultLocationId, defaultBuffer), [tasks, locMap, defaultLocationId, defaultBuffer]);
+  const legs = useMemo(() => {
+    const all = buildTravelLegs(tasks, locMap, defaultLocationId, defaultBuffer);
+    return targetId == null ? all : all.filter(leg => leg.target.id === targetId);
+  }, [tasks, locMap, defaultLocationId, defaultBuffer, targetId]);
   const [snapshot, setSnapshot] = useState(null);
   useEffect(() => {
     if (!legs.length) return;

@@ -1,0 +1,30 @@
+.juno-access-trigger, .juno-access-panel button {
+  background: #fff; color: #362458; border: 1px solid #655384;
+  border-radius: .65rem; min-height: 44px; padding: .4rem .8rem;
+  font: 600 .95rem/1.3 "Segoe UI", Arial, sans-serif; cursor: pointer;
+}
+.juno-access-trigger {
+  position: fixed; inset-inline-end: .75rem; bottom: max(.75rem, env(safe-area-inset-bottom));
+  z-index: 15; box-shadow: 0 2px 8px #30203c29;
+}
+.juno-access-panel {
+  box-sizing: border-box; width: min(22rem, calc(100% - 2rem));
+  max-height: 85dvh; overflow: auto; margin: max(1rem, 12dvh) auto 0;
+  background: white; color: #281e37; padding: 1.25rem; border: 1px solid #736480;
+  border-radius: 1rem; box-shadow: 0 8px 32px #21133245;
+}
+.juno-access-panel h2 { margin: 0 0 .8rem; font-size: 1.35rem; }
+.juno-access-panel label { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
+.juno-access-panel input { width: 1.1rem; height: 1.1rem; accent-color: #523578; }
+.juno-access-panel footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: 1rem; }
+.juno-access-panel footer button:last-child { background: #523578; color: white; }
+html.juno-a11y-links a[href] { text-decoration: underline !important; text-underline-offset: .15em; }
+html.juno-a11y-focus :focus-visible { outline: 3px solid #143d8b !important; outline-offset: 2px; box-shadow: 0 0 0 6px white !important; }
+html.juno-a11y-motion *, html.juno-a11y-motion *::before, html.juno-a11y-motion *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important; scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media print { .juno-access-trigger { display: none; } }

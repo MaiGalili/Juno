@@ -236,6 +236,7 @@ exports.getSuggestions = async (req, res) => {
     // Build busy intervals per day
     const busyByDay = new Map();
     for (const t of assigned) {
+      if (Number(t.task_id) === Number(req.body.excludeTaskId)) continue;
       if (t.task_all_day === 1) continue;
       const first = toYMD(t.task_start_date);
       const last = toYMD(t.task_end_date) || first;
